@@ -115,7 +115,6 @@ module scan_to_ascii(
             8'h41: ASCII_encoding = 8'h3c; // < key
             8'h49: ASCII_encoding = 8'h3e; // > key
             8'h4A: ASCII_encoding = 8'h3f; // ? key
-            8'h29: ASCII_encoding = 8'h20; // SPACE key
             default: ASCII_encoding = 8'h00; // Unsupported keys
             endcase
         end
@@ -137,6 +136,7 @@ module scan_to_ascii(
             8'h4E: ASCII_encoding = 8'h2d; // - key
             8'h55: ASCII_encoding = 8'h3d; // = key
             8'h66: ASCII_encoding = 8'h08; // BACKSPACE key
+            8'h0D: ASCII_encoding = 8'h09; // TAB key
             8'h15: ASCII_encoding = 8'h71; // q key
             8'h1D: ASCII_encoding = 8'h77; // w key
             8'h24: ASCII_encoding = 8'h65; // e key
@@ -170,9 +170,13 @@ module scan_to_ascii(
             8'h49: ASCII_encoding = 8'h2e; // . key
             8'h4A: ASCII_encoding = 8'h2f; // / key
             8'h29: ASCII_encoding = 8'h20; // SPACE key
+            8'h6B: ASCII_encoding = 8'h81; // Left arrow key
+            8'h75: ASCII_encoding = 8'h8D; // Up arrow key
+            8'h72: ASCII_encoding = 8'h90; // Down arrow key
+            8'h74: ASCII_encoding = 8'h9D; // Right arrow key
             default: ASCII_encoding = 8'h00; // Unsupported keys
             endcase
-        end        
+        end
     end
     
 endmodule
