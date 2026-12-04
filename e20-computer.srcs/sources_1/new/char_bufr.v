@@ -28,16 +28,16 @@ module char_bufr #(
     parameter COL_NUM = 80,
     
     // Number of rows from the VESA standard
-    parameter ROW_NUM = 60,
+    parameter ROW_NUM = 120,
     
     // Size of character ram (buffer) also equal to
     // the maximum number of characters that can be
     // displayed on the screen
-    parameter RAM_SIZE = 4800,
+    parameter RAM_SIZE = 9600,
     
     // Bit-width needed to represent the RAM address
     // (or the particular character number on screen)
-    parameter RAM_BIT_WIDTH = 13
+    parameter RAM_BIT_WIDTH = 14
 )(
     input                            clk,
     
@@ -88,9 +88,5 @@ module char_bufr #(
             ASCII_code_read <= ram[read_addr];
         end
     end
-    
-//    assign ram_write_addr = ram_column + (ram_row * COL_NUM);
-//    assign column = ram_column;
-//    assign row = ram_row;
     
 endmodule
