@@ -21,7 +21,7 @@
 
 
 module vga_ctrl(
-    input       clk_25MHz,
+    input       clk25MHz,
     input       reset,
     output[9:0] pixel_x, pixel_y,
     output      video_on, vsync, hsync 
@@ -47,7 +47,7 @@ module vga_ctrl(
     reg [9:0] pixel_y_pos = 10'b0;
     
     // VGA pixel generation logic
-    always @(posedge clk_25MHz) begin
+    always @(posedge clk25MHz) begin
         if (reset) begin
             pixel_x_pos <= 1'b0;
             pixel_y_pos <= 1'b0;

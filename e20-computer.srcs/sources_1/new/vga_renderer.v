@@ -33,10 +33,11 @@ module vga_renderer(
     input [7:0] char_data,
     // Needed by editor_core.v (soon to come...)
     input [6:0] cursor_col,
-    input [5:0] cursor_row,
+    input [6:0] cursor_row,
     input cursor_en,
+    input [6:0] viewport_scroll_top_row,
     // Sent to the viewport
-    output [12:0] char_addr,
+    output [13:0] char_addr,
     // Produced by sync_gen and used to display the viewport
     output [3:0] vga_red, vga_green, vga_blue,
     // Delay adjusted synchronizations
@@ -60,10 +61,11 @@ module vga_renderer(
     */
     wire [6:0] col = pixel_x[9:3];
     wire [2:0] glyph_x = pixel_x[2:0];
-    wire [5:0] row = pixel_y[8:3];
+    wire [6:0] row = pixel_y[9:3];
     wire [2:0] glyph_y = pixel_y[2:0];
     
-    assign char_addr = (row << 6) + (row << 4) + col;
+    wire [6:0] bufr_row = row + viewport_scroll_top_row;
+    assign char_addr = (bufr_row << 6) + (bufr_row << 4) + col;
     
     // Setting up sync_gen delay to account for BRAM timing
     reg [1:0] delay_video, delay_hsync, delay_vsync; 
@@ -71,9 +73,9 @@ module vga_renderer(
     always @(posedge clk25MHz) begin
         // Delay state initialization
         if (reset) begin
-            delay_video = 2'b00;
-            delay_hsync = 2'b11;
-            delay_vsync = 2'b11;
+            delay_video <= 2'b00;
+            delay_hsync <= 2'b11;
+            delay_vsync <= 2'b11;
         end
         
         // Delaying addressable video and synchronization pulses
@@ -88,21 +90,21 @@ module vga_renderer(
     // Setting up text processing delay pipeline
     reg [2:0] glyph_x_delay_1, glyph_x_delay_2;
     reg [2:0] glyph_y_delay;
-    reg [5:0] row_delay_1, row_delay_2;
+    reg [6:0] row_delay_1, row_delay_2;
     reg [6:0] col_delay_1, col_delay_2;
     
     always @(posedge clk25MHz) begin
         // Initialize all pipeline shift (delay) registers
         // to zero (to avoid X propagation)
         if (reset) begin
-            glyph_x_delay_1 <= 3'd0;
-            glyph_y_delay <= 3'd0;
-            row_delay_1 <= 6'd0;
-            col_delay_1 <= 7'd0;
+            glyph_x_delay_1 <= 0;
+            glyph_y_delay <= 0;
+            row_delay_1 <= 0;
+            col_delay_1 <= 0;
             
-            glyph_x_delay_2 <= 3'd0;
-            row_delay_2 <= 6'd0;
-            col_delay_2 <= 7'd0;
+            glyph_x_delay_2 <= 0;
+            row_delay_2 <= 0;
+            col_delay_2 <= 0;
         end
         
         else begin
@@ -139,24 +141,22 @@ module vga_renderer(
     wire glyph_bit, cursor_match, pixel_on;
     
     /*
-        
-            Need to use the stage 2 data from the pipeline so that all
-            of the text data (i.e. the ASCII code, character bitmap, and
-            display position are ready to use)
-            
-       */
+        Need to use the stage 2 data from the pipeline so that all
+        of the text data (i.e. the ASCII code, character bitmap, and
+        display position are ready to use)
+    */
        
-       // Cursor detection logic
-       assign glyph_bit = row_data[~glyph_x_delay_2];
-       assign cursor_match = cursor_en && (col_delay_2 == cursor_col) && (row_delay_2 == cursor_row);
+    // Cursor detection logic
+    assign glyph_bit = row_data[~glyph_x_delay_2];
+    assign cursor_match = cursor_en && (col_delay_2 == cursor_col) && (row_delay_2 == cursor_row);
+    
+    // Color control
+    assign pixel_on = glyph_bit ^ cursor_match;
        
-       // Color control
-       assign pixel_on = glyph_bit ^ cursor_match;
-       
-       // sync_gen
-       assign { vga_red, vga_green, vga_blue } = (delay_video[1] && pixel_on) ? 12'h0F0 : 12'h000;
-       assign hsync_out = delay_hsync[1];
-       assign vsync_out = delay_vsync[1];
+    // sync_gen
+    assign { vga_red, vga_green, vga_blue } = (delay_video[1] && pixel_on) ? 12'h0F0 : 12'h000;
+    assign hsync_out = delay_hsync[1];
+    assign vsync_out = delay_vsync[1];
 
 
 endmodule
