@@ -27,34 +27,40 @@ module display_fsm #(
     // Number of characters a line can hold (at maximum)
     parameter CHARS_NUM = 80,
     
-    // Number of lines within the viewport of the display
-    parameter LINES_NUM = 60,
+    // Number of lines within the internal cahracter buffer of the display
+    parameter LINES_NUM = 120,
     
-    // Bit-width needed to represent the columns of the display
+    // Bit-width needed to represent the columns of the viewport
     parameter COL_BIT_WIDTH = 7,
     
-    // Bit-width needed to represent the rows of the display
-    parameter ROW_BIT_WIDTH = 6,
+    // Bit-width needed to represent the rows of the character buffer
+    parameter ROW_BIT_WIDTH = 7,
     
-    // Bit-width needed to represent the cursor (glyph) address on the screen
-    parameter BUFR_BIT_WIDTH = 13,
+    // Bit-width of the character buffer's size
+    parameter BUFR_BIT_WIDTH = 14,
     
-    // The maximum number of characters that can be displayed on the screen
-    parameter VIEWPORT_SIZE = 4800
+    // The maximum number of characters that can be held in the character buffer
+    parameter BUFR_SIZE = 9600
 )(
     input clk25MHz,
     input reset,
     input [7:0] scancode, ASCII_char,
     input key_is_valid,
     output reg write_en,
-    output reg [12:0] write_addr,
+    output reg [BUFR_BIT_WIDTH - 1:0] write_addr,
     output reg [7:0] ASCII_code_write,
-    output [2:0] display_state
+    output [2:0] display_state,
+    output [COL_BIT_WIDTH - 1:0] glyph_pix_col,
+    output [ROW_BIT_WIDTH - 1:0] glyph_pix_row,
+    output reg [6:0] viewport_scroll_top_row
     // The remaining 3 frames will be implemented in Phase 2
     );
     
-    // Defining states as constants (these should never be changed by 
-    // module parameters)
+    // Internal constant for VESA VGA viewport lines
+    localparam NUM_VIEWPORT_LINES = 7'd59;
+    
+    // Defining states as internal constants (these should never
+    // be changed by module parameters)
     localparam START = 3'd0;
     localparam MENU = 3'd1;
     localparam SOURCE = 3'd2;
@@ -75,9 +81,9 @@ module display_fsm #(
         end
         
         MENU : begin
-            if (key_is_valid && scancode == 8'h16) next_state = SOURCE;
+            if (key_is_valid && scancode == 8'h16) /* 1 key */ next_state = SOURCE;
             // Additional conditional statements (else if) will be added in phase 2
-            else if (key_is_valid && scancode == 8'h76) /* 1 Key */ next_state = START;
+            else if (key_is_valid && scancode == 8'h76) /* Esc Key */ next_state = START;
             else next_state = MENU;
         end
         
@@ -109,7 +115,7 @@ module display_fsm #(
     // New variables needed to differentiate cursor operation
     // between display states
     reg static_frame;
-    reg [12:0] screen_addr;
+    reg [13:0] screen_addr;
     
     // Sequential VGA display output logic
     always @(posedge clk25MHz) begin
@@ -131,7 +137,7 @@ module display_fsm #(
             write_addr <= screen_addr - 1;
             
             // Entering a dynamic frame
-            if (screen_addr == VIEWPORT_SIZE) begin
+            if (screen_addr == BUFR_SIZE) begin
                 static_frame <= 1'b0;
             end
             
@@ -147,51 +153,51 @@ module display_fsm #(
             START : begin
                 
                 case (screen_addr)
-                13'd2266: ASCII_code_write <= "W";
-                13'd2267: ASCII_code_write <= "e";
-                13'd2268: ASCII_code_write <= "l";
-                13'd2269: ASCII_code_write <= "c";
-                13'd2270: ASCII_code_write <= "o";
-                13'd2271: ASCII_code_write <= "m";
-                13'd2272: ASCII_code_write <= "e";
+                14'd2266: ASCII_code_write <= "W";
+                14'd2267: ASCII_code_write <= "e";
+                14'd2268: ASCII_code_write <= "l";
+                14'd2269: ASCII_code_write <= "c";
+                14'd2270: ASCII_code_write <= "o";
+                14'd2271: ASCII_code_write <= "m";
+                14'd2272: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd2274: ASCII_code_write <= "t";
-                13'd2275: ASCII_code_write <= "o";
+                14'd2274: ASCII_code_write <= "t";
+                14'd2275: ASCII_code_write <= "o";
                 // default case handles space here
-                13'd2277: ASCII_code_write <= "t";
-                13'd2278: ASCII_code_write <= "h";
-                13'd2279: ASCII_code_write <= "e";
+                14'd2277: ASCII_code_write <= "t";
+                14'd2278: ASCII_code_write <= "h";
+                14'd2279: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd2281: ASCII_code_write <= "E";
-                13'd2282: ASCII_code_write <= "2";
-                13'd2283: ASCII_code_write <= "0";
+                14'd2281: ASCII_code_write <= "E";
+                14'd2282: ASCII_code_write <= "2";
+                14'd2283: ASCII_code_write <= "0";
                 // default case handles space here
-                13'd2285: ASCII_code_write <= "C";
-                13'd2286: ASCII_code_write <= "o";
-                13'd2287: ASCII_code_write <= "m";
-                13'd2288: ASCII_code_write <= "p";
-                13'd2289: ASCII_code_write <= "u";
-                13'd2290: ASCII_code_write <= "t";
-                13'd2291: ASCII_code_write <= "e";
-                13'd2292: ASCII_code_write <= "r";
-                13'd2293: ASCII_code_write <= "!";
+                14'd2285: ASCII_code_write <= "C";
+                14'd2286: ASCII_code_write <= "o";
+                14'd2287: ASCII_code_write <= "m";
+                14'd2288: ASCII_code_write <= "p";
+                14'd2289: ASCII_code_write <= "u";
+                14'd2290: ASCII_code_write <= "t";
+                14'd2291: ASCII_code_write <= "e";
+                14'd2292: ASCII_code_write <= "r";
+                14'd2293: ASCII_code_write <= "!";
                 
-                13'd2352: ASCII_code_write <= "(";
-                13'd2353: ASCII_code_write <= "p";
-                13'd2354: ASCII_code_write <= "r";
-                13'd2355: ASCII_code_write <= "e";
-                13'd2356: ASCII_code_write <= "-";
-                13'd2357: ASCII_code_write <= "A";
-                13'd2358: ASCII_code_write <= "l";
-                13'd2359: ASCII_code_write <= "p";
-                13'd2360: ASCII_code_write <= "h";
-                13'd2361: ASCII_code_write <= "a";
+                14'd2352: ASCII_code_write <= "(";
+                14'd2353: ASCII_code_write <= "p";
+                14'd2354: ASCII_code_write <= "r";
+                14'd2355: ASCII_code_write <= "e";
+                14'd2356: ASCII_code_write <= "-";
+                14'd2357: ASCII_code_write <= "A";
+                14'd2358: ASCII_code_write <= "l";
+                14'd2359: ASCII_code_write <= "p";
+                14'd2360: ASCII_code_write <= "h";
+                14'd2361: ASCII_code_write <= "a";
                 //default case handles space here
-                13'd2363: ASCII_code_write <= "v";
-                13'd2364: ASCII_code_write <= "e";
-                13'd2365: ASCII_code_write <= "r";
-                13'd2366: ASCII_code_write <= ".";
-                13'd2367: ASCII_code_write <= ")";
+                14'd2363: ASCII_code_write <= "v";
+                14'd2364: ASCII_code_write <= "e";
+                14'd2365: ASCII_code_write <= "r";
+                14'd2366: ASCII_code_write <= ".";
+                14'd2367: ASCII_code_write <= ")";
                 
                 default: ASCII_code_write <= " ";
                 endcase
@@ -200,230 +206,230 @@ module display_fsm #(
             MENU : begin
                 
                 case (screen_addr)
-                13'd2: ASCII_code_write <= "H";
-                13'd3: ASCII_code_write <= "e";
-                13'd4: ASCII_code_write <= "l";
-                13'd5: ASCII_code_write <= "l";
-                13'd6: ASCII_code_write <= "o";
+                14'd2: ASCII_code_write <= "H";
+                14'd3: ASCII_code_write <= "e";
+                14'd4: ASCII_code_write <= "l";
+                14'd5: ASCII_code_write <= "l";
+                14'd6: ASCII_code_write <= "o";
                 // default case handles space here
-                13'd8: ASCII_code_write <= "u";
-                13'd9: ASCII_code_write <= "s";
-                13'd10: ASCII_code_write <= "e";
-                13'd11: ASCII_code_write <= "r";
-                13'd12: ASCII_code_write <= ",";
+                14'd8: ASCII_code_write <= "u";
+                14'd9: ASCII_code_write <= "s";
+                14'd10: ASCII_code_write <= "e";
+                14'd11: ASCII_code_write <= "r";
+                14'd12: ASCII_code_write <= ",";
                 // default case handles space here
-                13'd14: ASCII_code_write <= "t";
-                13'd15: ASCII_code_write <= "h";
-                13'd16: ASCII_code_write <= "e";
+                14'd14: ASCII_code_write <= "t";
+                14'd15: ASCII_code_write <= "h";
+                14'd16: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd18: ASCII_code_write <= "s";
-                13'd19: ASCII_code_write <= "o";
-                13'd20: ASCII_code_write <= "l";
-                13'd21: ASCII_code_write <= "e";
+                14'd18: ASCII_code_write <= "s";
+                14'd19: ASCII_code_write <= "o";
+                14'd20: ASCII_code_write <= "l";
+                14'd21: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd23: ASCII_code_write <= "p";
-                13'd24: ASCII_code_write <= "u";
-                13'd25: ASCII_code_write <= "r";
-                13'd26: ASCII_code_write <= "p";
-                13'd27: ASCII_code_write <= "o";
-                13'd28: ASCII_code_write <= "s";
-                13'd29: ASCII_code_write <= "e";
+                14'd23: ASCII_code_write <= "p";
+                14'd24: ASCII_code_write <= "u";
+                14'd25: ASCII_code_write <= "r";
+                14'd26: ASCII_code_write <= "p";
+                14'd27: ASCII_code_write <= "o";
+                14'd28: ASCII_code_write <= "s";
+                14'd29: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd30: ASCII_code_write <= "o";
-                13'd31: ASCII_code_write <= "f";
+                14'd31: ASCII_code_write <= "o";
+                14'd32: ASCII_code_write <= "f";
                 // default case handles space here
-                13'd33: ASCII_code_write <= "t";
-                13'd34: ASCII_code_write <= "h";
-                13'd35: ASCII_code_write <= "i";
-                13'd36: ASCII_code_write <= "s";
+                14'd34: ASCII_code_write <= "t";
+                14'd35: ASCII_code_write <= "h";
+                14'd36: ASCII_code_write <= "i";
+                14'd37: ASCII_code_write <= "s";
                 // default case handles space here
-                13'd38: ASCII_code_write <= "c";
-                13'd39: ASCII_code_write <= "o";
-                13'd40: ASCII_code_write <= "m";
-                13'd41: ASCII_code_write <= "p";
-                13'd42: ASCII_code_write <= "u";
-                13'd43: ASCII_code_write <= "t";
-                13'd44: ASCII_code_write <= "e";
-                13'd45: ASCII_code_write <= "r";
+                14'd39: ASCII_code_write <= "c";
+                14'd40: ASCII_code_write <= "o";
+                14'd41: ASCII_code_write <= "m";
+                14'd42: ASCII_code_write <= "p";
+                14'd43: ASCII_code_write <= "u";
+                14'd44: ASCII_code_write <= "t";
+                14'd45: ASCII_code_write <= "e";
+                14'd46: ASCII_code_write <= "r";
                 // default case handles space here
-                13'd47: ASCII_code_write <= "i";
-                13'd48: ASCII_code_write <= "s";
+                14'd48: ASCII_code_write <= "i";
+                14'd49: ASCII_code_write <= "s";
                 // default case handles space here
-                13'd50: ASCII_code_write <= "t";
-                13'd51: ASCII_code_write <= "o";
+                14'd51: ASCII_code_write <= "t";
+                14'd52: ASCII_code_write <= "o";
                 // default case handles space here
-                13'd53: ASCII_code_write <= "e";
-                13'd54: ASCII_code_write <= "n";
-                13'd55: ASCII_code_write <= "c";
-                13'd56: ASCII_code_write <= "o";
-                13'd57: ASCII_code_write <= "d";
-                13'd58: ASCII_code_write <= "e";
+                14'd54: ASCII_code_write <= "e";
+                14'd55: ASCII_code_write <= "n";
+                14'd56: ASCII_code_write <= "c";
+                14'd57: ASCII_code_write <= "o";
+                14'd58: ASCII_code_write <= "d";
+                14'd59: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd60: ASCII_code_write <= "a";
-                13'd61: ASCII_code_write <= "n";
-                13'd62: ASCII_code_write <= "d";
+                14'd61: ASCII_code_write <= "a";
+                14'd62: ASCII_code_write <= "n";
+                14'd63: ASCII_code_write <= "d";
                 // default case handles space here
-                13'd64: ASCII_code_write <= "r";
-                13'd65: ASCII_code_write <= "u";
-                13'd66: ASCII_code_write <= "n";
+                14'd65: ASCII_code_write <= "r";
+                14'd66: ASCII_code_write <= "u";
+                14'd67: ASCII_code_write <= "n";
                 // default case handles space here
-                13'd68: ASCII_code_write <= "v";
-                13'd69: ASCII_code_write <= "a";
-                13'd70: ASCII_code_write <= "l";
-                13'd71: ASCII_code_write <= "i";
-                13'd72: ASCII_code_write <= "d";
+                14'd69: ASCII_code_write <= "v";
+                14'd70: ASCII_code_write <= "a";
+                14'd71: ASCII_code_write <= "l";
+                14'd72: ASCII_code_write <= "i";
+                14'd73: ASCII_code_write <= "d";
                 // default case handles space here
-                13'd74: ASCII_code_write <= "E";
-                13'd75: ASCII_code_write <= "2";
-                13'd76: ASCII_code_write <= "0";
+                14'd75: ASCII_code_write <= "E";
+                14'd76: ASCII_code_write <= "2";
+                14'd77: ASCII_code_write <= "0";
                 
-                13'd81: ASCII_code_write <= "a";
-                13'd82: ASCII_code_write <= "s";
-                13'd83: ASCII_code_write <= "s";
-                13'd84: ASCII_code_write <= "e";
-                13'd85: ASCII_code_write <= "m";
-                13'd86: ASCII_code_write <= "b";
-                13'd87: ASCII_code_write <= "l";
-                13'd88: ASCII_code_write <= "y";
+                14'd81: ASCII_code_write <= "a";
+                14'd82: ASCII_code_write <= "s";
+                14'd83: ASCII_code_write <= "s";
+                14'd84: ASCII_code_write <= "e";
+                14'd85: ASCII_code_write <= "m";
+                14'd86: ASCII_code_write <= "b";
+                14'd87: ASCII_code_write <= "l";
+                14'd88: ASCII_code_write <= "y";
                 // default case handles space here
-                13'd90: ASCII_code_write <= "i";
-                13'd91: ASCII_code_write <= "n";
-                13'd92: ASCII_code_write <= "s";
-                13'd93: ASCII_code_write <= "t";
-                13'd94: ASCII_code_write <= "r";
-                13'd95: ASCII_code_write <= "u";
-                13'd96: ASCII_code_write <= "c";
-                13'd97: ASCII_code_write <= "t";
-                13'd98: ASCII_code_write <= "i";
-                13'd99: ASCII_code_write <= "o";
-                13'd100: ASCII_code_write <= "n";
+                14'd90: ASCII_code_write <= "i";
+                14'd91: ASCII_code_write <= "n";
+                14'd92: ASCII_code_write <= "s";
+                14'd93: ASCII_code_write <= "t";
+                14'd94: ASCII_code_write <= "r";
+                14'd95: ASCII_code_write <= "u";
+                14'd96: ASCII_code_write <= "c";
+                14'd97: ASCII_code_write <= "t";
+                14'd98: ASCII_code_write <= "i";
+                14'd99: ASCII_code_write <= "o";
+                14'd100: ASCII_code_write <= "n";
                 // default case handles space here
-                13'd102: ASCII_code_write <= "c";
-                13'd103: ASCII_code_write <= "o";
-                13'd104: ASCII_code_write <= "d";
-                13'd105: ASCII_code_write <= "e";
-                13'd106: ASCII_code_write <= ",";
+                14'd102: ASCII_code_write <= "c";
+                14'd103: ASCII_code_write <= "o";
+                14'd104: ASCII_code_write <= "d";
+                14'd105: ASCII_code_write <= "e";
+                14'd106: ASCII_code_write <= ",";
                 // default case handles space here
-                13'd108: ASCII_code_write <= "u";
-                13'd109: ASCII_code_write <= "s";
-                13'd110: ASCII_code_write <= "e";
+                14'd108: ASCII_code_write <= "u";
+                14'd109: ASCII_code_write <= "s";
+                14'd110: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd112: ASCII_code_write <= "t";
-                13'd113: ASCII_code_write <= "h";
-                13'd114: ASCII_code_write <= "e";
+                14'd112: ASCII_code_write <= "t";
+                14'd113: ASCII_code_write <= "h";
+                14'd114: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd116: ASCII_code_write <= "n";
-                13'd117: ASCII_code_write <= "u";
-                13'd118: ASCII_code_write <= "m";
-                13'd119: ASCII_code_write <= "e";
-                13'd120: ASCII_code_write <= "r";
-                13'd121: ASCII_code_write <= "i";
-                13'd122: ASCII_code_write <= "c";
-                13'd123: ASCII_code_write <= "a";
-                13'd124: ASCII_code_write <= "l";
+                14'd116: ASCII_code_write <= "n";
+                14'd117: ASCII_code_write <= "u";
+                14'd118: ASCII_code_write <= "m";
+                14'd119: ASCII_code_write <= "e";
+                14'd120: ASCII_code_write <= "r";
+                14'd121: ASCII_code_write <= "i";
+                14'd122: ASCII_code_write <= "c";
+                14'd123: ASCII_code_write <= "a";
+                14'd124: ASCII_code_write <= "l";
                 // default case handles space here
-                13'd126: ASCII_code_write <= "k";
-                13'd127: ASCII_code_write <= "e";
-                13'd128: ASCII_code_write <= "y";
-                13'd129: ASCII_code_write <= "s";
+                14'd126: ASCII_code_write <= "k";
+                14'd127: ASCII_code_write <= "e";
+                14'd128: ASCII_code_write <= "y";
+                14'd129: ASCII_code_write <= "s";
                 // default case handles space here
-                13'd131: ASCII_code_write <= "l";
-                13'd132: ASCII_code_write <= "i";
-                13'd133: ASCII_code_write <= "s";
-                13'd134: ASCII_code_write <= "t";
-                13'd135: ASCII_code_write <= "e";
-                13'd136: ASCII_code_write <= "d";
+                14'd131: ASCII_code_write <= "l";
+                14'd132: ASCII_code_write <= "i";
+                14'd133: ASCII_code_write <= "s";
+                14'd134: ASCII_code_write <= "t";
+                14'd135: ASCII_code_write <= "e";
+                14'd136: ASCII_code_write <= "d";
                 // default case handles space here
-                13'd138: ASCII_code_write <= "b";
-                13'd139: ASCII_code_write <= "e";
-                13'd140: ASCII_code_write <= "l";
-                13'd141: ASCII_code_write <= "o";
-                13'd142: ASCII_code_write <= "w";
+                14'd138: ASCII_code_write <= "b";
+                14'd139: ASCII_code_write <= "e";
+                14'd140: ASCII_code_write <= "l";
+                14'd141: ASCII_code_write <= "o";
+                14'd142: ASCII_code_write <= "w";
                 // default case handles space here
-                13'd144: ASCII_code_write <= "t";
-                13'd145: ASCII_code_write <= "o";
+                14'd144: ASCII_code_write <= "t";
+                14'd145: ASCII_code_write <= "o";
                 // default case handles space here
-                13'd147: ASCII_code_write <= "n";
-                13'd148: ASCII_code_write <= "a";
-                13'd149: ASCII_code_write <= "v";
-                13'd150: ASCII_code_write <= "i";
-                13'd151: ASCII_code_write <= "g";
-                13'd152: ASCII_code_write <= "a";
-                13'd153: ASCII_code_write <= "t";
-                13'd154: ASCII_code_write <= "e";
+                14'd147: ASCII_code_write <= "n";
+                14'd148: ASCII_code_write <= "a";
+                14'd149: ASCII_code_write <= "v";
+                14'd150: ASCII_code_write <= "i";
+                14'd151: ASCII_code_write <= "g";
+                14'd152: ASCII_code_write <= "a";
+                14'd153: ASCII_code_write <= "t";
+                14'd154: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd156: ASCII_code_write <= "t";
-                13'd157: ASCII_code_write <= "h";
-                13'd158: ASCII_code_write <= "e";
+                14'd156: ASCII_code_write <= "t";
+                14'd157: ASCII_code_write <= "h";
+                14'd158: ASCII_code_write <= "e";
                 
-                13'd173: ASCII_code_write <= "c";
-                13'd174: ASCII_code_write <= "o";
-                13'd175: ASCII_code_write <= "m";
-                13'd176: ASCII_code_write <= "p";
-                13'd177: ASCII_code_write <= "u";
-                13'd178: ASCII_code_write <= "t";
-                13'd179: ASCII_code_write <= "e";
-                13'd180: ASCII_code_write <= "r";
+                14'd173: ASCII_code_write <= "c";
+                14'd174: ASCII_code_write <= "o";
+                14'd175: ASCII_code_write <= "m";
+                14'd176: ASCII_code_write <= "p";
+                14'd177: ASCII_code_write <= "u";
+                14'd178: ASCII_code_write <= "t";
+                14'd179: ASCII_code_write <= "e";
+                14'd180: ASCII_code_write <= "r";
                 // default case handles space here
-                13'd182: ASCII_code_write <= "(";
-                13'd183: ASCII_code_write <= "t";
-                13'd184: ASCII_code_write <= "o";
+                14'd182: ASCII_code_write <= "(";
+                14'd183: ASCII_code_write <= "t";
+                14'd184: ASCII_code_write <= "o";
                 // default case handles space here
-                13'd186: ASCII_code_write <= "r";
-                13'd187: ASCII_code_write <= "e";
-                13'd188: ASCII_code_write <= "t";
-                13'd189: ASCII_code_write <= "u";
-                13'd190: ASCII_code_write <= "r";
-                13'd191: ASCII_code_write <= "n";
+                14'd186: ASCII_code_write <= "r";
+                14'd187: ASCII_code_write <= "e";
+                14'd188: ASCII_code_write <= "t";
+                14'd189: ASCII_code_write <= "u";
+                14'd190: ASCII_code_write <= "r";
+                14'd191: ASCII_code_write <= "n";
                 // default case handles space here
-                13'd193: ASCII_code_write <= "t";
-                13'd194: ASCII_code_write <= "o";
+                14'd193: ASCII_code_write <= "t";
+                14'd194: ASCII_code_write <= "o";
                 // default case handles space here
-                13'd196: ASCII_code_write <= "t";
-                13'd197: ASCII_code_write <= "h";
-                13'd198: ASCII_code_write <= "e";
+                14'd196: ASCII_code_write <= "t";
+                14'd197: ASCII_code_write <= "h";
+                14'd198: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd200: ASCII_code_write <= "m";
-                13'd201: ASCII_code_write <= "e";
-                13'd202: ASCII_code_write <= "n";
-                13'd203: ASCII_code_write <= "u";
+                14'd200: ASCII_code_write <= "m";
+                14'd201: ASCII_code_write <= "e";
+                14'd202: ASCII_code_write <= "n";
+                14'd203: ASCII_code_write <= "u";
                 // default case handles space here
-                13'd205: ASCII_code_write <= "p";
-                13'd206: ASCII_code_write <= "r";
-                13'd207: ASCII_code_write <= "e";
-                13'd208: ASCII_code_write <= "s";
-                13'd209: ASCII_code_write <= "s";
+                14'd205: ASCII_code_write <= "p";
+                14'd206: ASCII_code_write <= "r";
+                14'd207: ASCII_code_write <= "e";
+                14'd208: ASCII_code_write <= "s";
+                14'd209: ASCII_code_write <= "s";
                 // default case handles space here
-                13'd211: ASCII_code_write <= "t";
-                13'd212: ASCII_code_write <= "h";
-                13'd213: ASCII_code_write <= "e";
+                14'd211: ASCII_code_write <= "t";
+                14'd212: ASCII_code_write <= "h";
+                14'd213: ASCII_code_write <= "e";
                 // default case handles space here
-                13'd215: ASCII_code_write <= "E";
-                13'd216: ASCII_code_write <= "s";
-                13'd217: ASCII_code_write <= "c";
+                14'd215: ASCII_code_write <= "E";
+                14'd216: ASCII_code_write <= "s";
+                14'd217: ASCII_code_write <= "c";
                 // default case handles space here
-                13'd219: ASCII_code_write <= "k";
-                13'd220: ASCII_code_write <= "e";
-                13'd221: ASCII_code_write <= "y";
-                13'd222: ASCII_code_write <= ".";
-                13'd223: ASCII_code_write <= ".";
-                13'd224: ASCII_code_write <= ".";
-                13'd225: ASCII_code_write <= ")";
+                14'd219: ASCII_code_write <= "k";
+                14'd220: ASCII_code_write <= "e";
+                14'd221: ASCII_code_write <= "y";
+                14'd222: ASCII_code_write <= ".";
+                14'd223: ASCII_code_write <= ".";
+                14'd224: ASCII_code_write <= ".";
+                14'd225: ASCII_code_write <= ")";
                 
-                13'd2433: ASCII_code_write <= "1";
-                13'd2434: ASCII_code_write <= ":";
+                14'd2433: ASCII_code_write <= "1";
+                14'd2434: ASCII_code_write <= ":";
                 // default case handles space here
-                13'd2436: ASCII_code_write <= "E";
-                13'd2437: ASCII_code_write <= "d";
-                13'd2438: ASCII_code_write <= "i";
-                13'd2439: ASCII_code_write <= "t";
+                14'd2436: ASCII_code_write <= "E";
+                14'd2437: ASCII_code_write <= "d";
+                14'd2438: ASCII_code_write <= "i";
+                14'd2439: ASCII_code_write <= "t";
                 // default case handles space here
-                13'd2441: ASCII_code_write <= "S";
-                13'd2442: ASCII_code_write <= "o";
-                13'd2443: ASCII_code_write <= "u";
-                13'd2444: ASCII_code_write <= "r";
-                13'd2445: ASCII_code_write <= "c";
-                13'd2446: ASCII_code_write <= "e";
+                14'd2441: ASCII_code_write <= "S";
+                14'd2442: ASCII_code_write <= "o";
+                14'd2443: ASCII_code_write <= "u";
+                14'd2444: ASCII_code_write <= "r";
+                14'd2445: ASCII_code_write <= "c";
+                14'd2446: ASCII_code_write <= "e";
                         
                 default: ASCII_code_write <= " ";
                 endcase
@@ -452,8 +458,8 @@ module display_fsm #(
                         (must ensure the cursor is not at (0,0) because
                         the user can't be trusted...)
                     */
-                    if (cursor_col > 0) begin
-                        write_en <= 1'b1;
+                    if (cursor_col > 0) begin 
+                        write_en <= 1'b1;   
                         // Move cursor to previous character
                         cursor_col <= cursor_col - 1;
                         cursor_row <= cursor_row;
@@ -461,20 +467,18 @@ module display_fsm #(
                         ASCII_code_write <= " ";
                     end
                         
-                    else begin
-                        if (cursor_row > 0) begin
-                            write_en <= 1'b1;
-                            /*
-                                Currently on the start of a new
-                                line, need to move the cursor
-                                one and to the end of the prevous
-                                line...
-                            */
-                            cursor_row <= cursor_row - 1;
-                            cursor_col <= CHARS_NUM - 1;
-                            write_addr <= ((cursor_row - 1) * CHARS_NUM) + (CHARS_NUM - 1);
-                            ASCII_code_write <= " ";
-                        end
+                    else if (cursor_row > 0) begin
+                        write_en <= 1'b1;
+                        /*
+                            Currently on the start of a new
+                            line, need to move the cursor
+                            one and to the end of the prevous
+                            line...
+                        */
+                        cursor_row <= cursor_row - 1;
+                        cursor_col <= CHARS_NUM - 1;
+                        write_addr <= ((cursor_row - 1) * CHARS_NUM) + (CHARS_NUM - 1);
+                        ASCII_code_write <= " ";
                     end
                 end
                 
@@ -489,12 +493,97 @@ module display_fsm #(
                     */
                             
                     if (cursor_row < LINES_NUM - 1) begin
-                    // Go to the start of a new line (row)
-                    cursor_col <= 0;
-                    cursor_row <= cursor_row + 1;
+                        // Go to the start of a new line (row)
+                        cursor_col <= 0;
+                        cursor_row <= cursor_row + 1;
                     end
                 end
+                
+                else if (ASCII_char == 8'h09) begin
+                    write_en <= 1'b0;
+                    
+                    // ASCII 0x09 = TAB
+                    if (cursor_col < CHARS_NUM - 4) begin
+                        cursor_col <= cursor_col + 4;
+                        cursor_row <= cursor_row;
+                    end
+                    
+                    else if (cursor_row < LINES_NUM - 1)begin
+                        /*
+                            Initially I had TAB do nothing as
+                            the cursor approached the screen
+                            edge, but that doesn't really make
+                            any sense, so now it just functions
+                            like enter would (in this case only)
+                        */
+                        cursor_row <= cursor_row + 1;
+                        cursor_col <= 0;
+                    end
+                end
+                
+                /*
+                    Arrow Keys
+                    
+                    E0 bytes are ignored as none of the
+                    scancodes collide with the other
+                    supported scancodes/ASCII characters
+                    
+                    The implementations are similar to
+                    BACKSPACE and ENTER with the difference
+                    begin that the arrow keys do not
+                    overwrite the screen content
+                */
+                
+                // Left arrow key
+                else if (ASCII_char == 8'h81) begin
+                    write_en <= 1'b0;
+                    
+                    if (cursor_col > 0) begin
+                        cursor_col <= cursor_col - 1;
+                        cursor_row <= cursor_row;
+                    end
                         
+                    else if (cursor_row > 0) begin
+                        cursor_row <= cursor_row - 1;
+                        cursor_col <= CHARS_NUM - 1;
+                    end
+                end
+                
+                // Up arrow key
+                else if (ASCII_char == 8'h8D) begin
+                    write_en <= 1'b0;
+                    
+                    if (cursor_row > 0) begin
+                        cursor_col <= cursor_col;
+                        cursor_row <= cursor_row - 1;
+                    end
+                end
+                
+                // Down arrow key
+                else if (ASCII_char == 8'h90) begin
+                    write_en <= 1'b0;
+                    
+                    if (cursor_row < LINES_NUM - 1) begin
+                        cursor_col <= cursor_col;
+                        cursor_row <= cursor_row + 1;
+                    end
+                end
+                
+                // Right arrow key
+                else if (ASCII_char == 8'h9D) begin
+                    write_en <= 1'b0;
+                    
+                    if (cursor_col < CHARS_NUM - 1) begin
+                        cursor_col <= cursor_col + 1;
+                        cursor_row <= cursor_row;
+                    end
+                    
+                    else if (cursor_row < LINES_NUM - 1) begin
+                        cursor_col <= 0;
+                        cursor_row <= cursor_row + 1;
+                    end
+                end
+                
                 else begin
                     write_en <= 1'b1;
                     // Any other (printable) character
@@ -507,19 +596,36 @@ module display_fsm #(
                         cursor_row <= cursor_row;
                     end
                             
-                    else begin
-                        if (cursor_row < LINES_NUM - 1) begin
-                            // Increment cursor to start of new line
-                            cursor_col <= 0;
-                            cursor_row <= cursor_row + 1;
-                        end
+                    else if (cursor_row < LINES_NUM - 1) begin
+                        // Increment cursor to start of new line
+                        cursor_col <= 0;
+                        cursor_row <= cursor_row + 1;
                     end
                 end
             end
         end
     end
     
+    // Viewport Sliding Window (Seqential) Logic
+    always @(posedge clk25MHz) begin
+        if (reset || next_state != state) begin
+            viewport_scroll_top_row <= 0;
+        end
+        
+        else if (cursor_row < viewport_scroll_top_row) begin
+            viewport_scroll_top_row <= cursor_row;
+        end
+        
+        else if (cursor_row > viewport_scroll_top_row + NUM_VIEWPORT_LINES) begin
+            viewport_scroll_top_row <= cursor_row - NUM_VIEWPORT_LINES;
+        end
+    end
+    
     // Adding external state visibility (for a mux bus implementation)
     assign display_state = state;
+    
+    // Cursor glyph coordinate outputs
+    assign glyph_pix_row = cursor_row - viewport_scroll_top_row;
+    assign glyph_pix_col = cursor_col;
     
 endmodule
