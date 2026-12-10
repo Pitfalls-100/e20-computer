@@ -32,7 +32,12 @@ module e20_top (
     always @(posedge clk) begin
         clk_div <= clk_div + 2'd1;
     end
-    wire clk25MHz = clk_div[1];
+    
+    wire clk25MHz;
+    BUFG u_bufg_25 (
+        .I (clk_div[1]),
+        .O (clk25MHz)
+        );
 
     // Synchronize pushbutton reset to clk25MHz
     reg [1:0] rst_sync = 2'b11;
@@ -139,9 +144,9 @@ module e20_top (
         .cursor_en               (display_state == 3'd2), // SOURCE state only
         .viewport_scroll_top_row (viewport_scroll_top_row),
         .char_addr               (read_addr),
-        .vga_red                 (vga_red),
-        .vga_green               (vga_green),
-        .vga_blue                (vga_blue),
+        .vga_red                 (vgaRed),
+        .vga_green               (vgaGreen),
+        .vga_blue                (vgaBlue),
         .hsync_out               (Hsync),
         .vsync_out               (Vsync)
     );
