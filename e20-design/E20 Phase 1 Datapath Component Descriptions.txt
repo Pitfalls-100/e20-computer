@@ -1,0 +1,61 @@
+E20 Phase 1 Datapath Component Descriptions
+
+- This is a slightly more in depth (but still bereft) description of each
+  module/memory component of the E20's I/O display Datapath
+
+    - Start: When the board is powered on and the bootup frame finished
+
+    - PS/2 Keyboard: A Perixx PS/2 membrane keyboard that connects to
+                     the FPGA board using a PS/2 Pmod
+
+    - PS/2 Serial Reciever: A Verilog module that uses a shift register
+                            to parse raw PS/2 data-frame packets and
+                            extracts the 8-bit scancode (based on the
+                            similar but distinct HDLBits problem) and
+                            delay registers to synchronize the PS/2's
+                            asynchronous clock to the FPGA's clock
+
+    - PS/2 to ASCII Converter: A Verilog module that filters PS/2
+                               scancodes, removing non-supported keys
+                               and encoding supproted keys with their
+                               respective ASCII values
+
+    - VGA Display (Moore) FSM: A Verilog module that controls the
+                               contents display to the monitor using
+                               a Moore FSM with sequential (synchronous)
+                               output logic; static frames are written
+                               one character per clock-cycle and dynamic
+                               frames utilize custom cursor logic
+
+    - Character Buffer: A Verilog module that functions as a simplified
+                        implementation of a Dual Port RAM from inferred
+                        BRAM; this module also functions as the viewport
+                        and page cache of the display's character contents
+                        only when the display state is in SOURCE mode.
+
+    - VGA Font ROM: A memory file that contains bitmaps of all supported
+                    ASCII characters that can be displayed to the screen;
+                    ASCII characters that cannot be displayed but are
+                    supported include: control sequence keys like Esc,
+                    Enter, or Backspace and cursor control keys, 
+                    specifically the four arrow keys (all of these keys
+                    are implemented in the custom logic of the display 
+                    FSM)
+
+    - VGA Viewport Renderer: A Verilog module that uses delay registers
+                             to stabilize the synchronization and pixel
+                             coordinate signals accounting for the 1-cycle
+                             BRAM access delay; this module is responsible
+                             for tracking and maintaining the outputs of
+                             the monitor's viewport
+
+    - VGA Controller: A Verilog module that generates the VESA VGA output
+                      RGB and synchronization signals to enable the
+                      addressable video of the monitor
+
+    - VGA Only Monitor: An ACER VGA only monitor that displays text
+                        defined in the static bootup, start, and menu
+                        frames as well as the Real-Time user inputted
+                        dynamic source frame
+
+    - End: Any text displayed on the monitor after the bootup screen
