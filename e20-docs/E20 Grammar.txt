@@ -1,0 +1,156 @@
+An Attempt at an Informal Deterministic Grammar for the E20 Computer...
+
+- In my first E20 Grammar Draft, I attempted to create a formal character
+  level Chomsky Type 2 (context-free) grammar to function as the
+  foundation of an E20 assembler
+
+- In attempting to implement the assembler I noticed many shortcomings in my
+  initial grammar, notably
+
+    - The P set contained a mix of EBNF and BNF syntax rules which make the
+      mathematical meaning of each rule a bit unclear (specifically, the use
+      of the repetition symbol which could have been mistaken for the Kleene
+      Closure symbol)
+
+    - The T set contained a mix of character collection literals (string
+      literal representations of elements in the N set) and lexical classes
+      that were meant to abstract elements of N that could be of variable
+      structure (e.g. <comment>, <label>, <integer>, etc.)
+
+    - The S singleton misunderstands the purpose of the start symbol and
+      affects the scope of the grammar's resulting lexer and parser
+
+    - The N set is a bit to specific and doesn't really cover the semantic
+      classes of the grammar all that appropriately (rather it more
+      effectively describes the argument forms of the elements in P)
+
+
+- Thus I shall attempt to create a new grammar for the E20 computer, one
+  that is ε-free, cycle-free, context-free, and deterministic at a token level
+
+- Let G be a quadruple (4-tuple) such that it contains N, T, S, and P which are
+  defined as follows...
+
+    - Let N be a finite set of non-terminal symbols
+    - Let T be an finite set of terminal symbols
+    - Let S be a singleton containing a special/distinguished symbol
+    - Let P be a finite set of production rules expressed in "BNF" with
+      implicit enumeration (technically the syntax isn't exactly BNF as it
+      mixes BNF and EBNF, simply because I prefer the non-terminal
+      syntax of BNF and the metasymbol expression of EBNF)
+
+- Following the instruction specifications of the official E20 manual, I
+  will specify each subset of G as follows...
+
+N = {<program>, <source line>, <valid instruction>,
+     <R-type instruction>, <I-type instruction>, <J-type instruction>,
+     <M-type instruction>, <label>, <pseudo-instruction>,
+     <directive>, <end-of-source>}
+
+T = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT, OP_JR,
+     OP_SLTI, OP_JEQ, OP_ADDI, OP_J, OP_JAL,
+     OP_LW, OP_SW, OP_SWI, OP_JMPM,
+     OP_MOVI, OP_NOP, OP_HALT,
+     REGISTER, INTEGER, IDENTIFIER,
+     DIRECTIVE_FILL,
+     COMMA, COLON, LPAREN, RPAREN,
+     NEWLINE, EOF}
+
+S = <program>
+
+P = {
+      <program> -> <source line>⁺ <end-of-source>
+
+      <source line> -> (<label> (<valid instruction> | <directive>) |
+                        <valid instruction> | <directive>) NEWLINE
+
+      <valid instruction> -> <R-type instruction> | <I-type instruction> |
+                             <J-type instruction> | <M-type instruction> |
+                             <pseudo-instruction>
+
+      <R-type instruction> -> (OP_ADD | OP_SUB | OP_OR | OP_AND | OP_SLT)
+                              REGISTER COMMA REGISTER COMMA REGISTER
+
+      <I-type instruction> -> (OP_SLTI | OP_JEQ | OP_ADDI)
+                              REGISTER COMMA REGISTER COMMA
+                              (INTEGER | IDENTIFIER)
+
+      <J-type instruction> ->  (OP_JR REGISTER) |
+                               (OP_J | OP_JAL) (INTEGER | IDENTIFIER) |
+                               OP_JMPM (INTEGER | IDENTIFIER)
+                               LPAREN REGISTER RPAREN
+
+      <M-type instruction> -> OP_SWI INTEGER COMMA REGISTER |
+                              (OP_LW | OP_SW) INTEGER LPAREN REGISTER RPAREN
+
+      <pseudo-instruction> -> (OP_MOVI REGISTER INTEGER) | OP_NOP | OP_HALT
+
+      <label> -> IDENTIFIER COLON
+
+      <directive> -> DIRECTIVE_FILL (INTEGER | IDENTIFIER)
+
+      <end-of-source> -> EOF
+     }
+
+- A "small" aside: The positive closure operator A⁺ denotes one or more
+                   repetitions of A. For the benefit of readers conducting a
+                   formal analysis of G, it is expanded into an equivalent
+                   right-recursive BNF production. Specifically, A⁺ expands
+                   to X -> A | AX where X is (new) nonterminal (in N)
+                   representing the repeated sequence (e.g. <source lines>).
+                   This addendum was made simply because I am lazy and prefer
+                   the notation of the positive closure but I realize that
+                   a reader of this document may not understand my intention
+                   in using it, hence this explaination.
+
+- As G = (N, T, S, P), G is a formal grammar, now it must be shown that G is
+  a reduced, ε-free, cycle-free, and context-free grammar
+
+- There does not exist a non-terminal of the E20 grammar that is
+  unreachable from the distinguished symbol <program> and there
+  exists no non-terminating production within P, so G is a reduced grammar
+
+- To show that G is ε-free is trivial, the use of the positive clousre was
+  specifically intended to remove the ε-implication created by my original
+  use of the Kleene Closure (or the repetition metasymbol depending on your
+  reading of the E20 grammar's notation). There exists no production in G
+  such that ε exists on the right side of any production rule in P
+
+- To deduce that G is a cycle-free grammar simply necessitates examining the
+  production rules to ensure a derivation of the form A =>⁺ A cannot occur
+  which can be seen by observing that no member of P defines a non-terminal
+  recursively nor is G a self-embedding grammar (that is to say that no
+  non-terminal
+
+- ...
+
+- Now that it has been shown that G is a reduced, ε-free, cycle-free,
+  context-free grammar, a proper LL(1) lexer & parser can be created
+  for the E20 computer
+
+- To assist in the actual development of the lexer and parser the FIRST()
+  and FOLLOW() sets will be defined for each element in N...
+
+    - FIRST(<program>) = {}
+    - FIRST(<source line>) = {}
+    - FIRST(<valid instruction>) = {}
+    - FIRST(<R-type instruction>) = {}
+    - FIRST(<I-type instruction>) = {}
+    - FIRST(<J-type instruction>) = {}
+    - FIRST(<M-type instruction>) = {}
+    - FIRST(<pseudo-instruction>) = {}
+    - FIRST(<label>) = {}
+    - FIRST(<directive>) = {}
+    - FIRST(<end of source>) = {}
+
+    - FOLLOW(<program>) = {}
+    - FOLLOW(<source line>) = {}
+    - FOLLOW(<valid instruction>) = {}
+    - FOLLOW(<R-type instruction>) = {}
+    - FOLLOW(<I-type instruction>) = {}
+    - FOLLOW(<J-type instruction>) = {}
+    - FOLLOW(<M-type instruction>) = {}
+    - FOLLOW(<pseudo-instruction>) = {}
+    - FOLLOW(<label>) = {}
+    - FOLLOW(<directive>) = {}
+    - FOLLOW(<end of source>) = ∅
