@@ -27,7 +27,7 @@ module display_fsm #(
     // Number of characters a line can hold (at maximum)
     parameter CHARS_NUM = 80,
     
-    // Number of lines within the internal cahracter buffer of the display
+    // Number of lines within the internal character buffer of the display
     parameter LINES_NUM = 120,
     
     // Bit-width needed to represent the columns of the viewport
@@ -59,21 +59,50 @@ module display_fsm #(
     // Internal constant for VESA VGA viewport lines
     localparam NUM_VIEWPORT_LINES = 7'd59;
     
-    // Defining states as internal constants (these should never
-    // be changed by module parameters)
-    localparam START = 3'd0;
-    localparam MENU = 3'd1;
-    localparam SOURCE = 3'd2;
+    // Defining states as internal constants
+    localparam BOOTUP = 3'd0;
+    localparam START  = 3'd1;
+    localparam MENU   = 3'd2;
+    localparam SOURCE = 3'd3;
+
+    // 3.0-second bootup timer at 25 MHz (75,000,000 cycles)
+    localparam BOOT_DURATION = 27'd75_000_000;
+    reg [26:0] boot_timer;
     
     reg [2:0] state;
     reg [2:0] next_state;
+
+    // Modified from old char_bufr.v implementation
+    reg [COL_BIT_WIDTH - 1:0] cursor_col = 0;
+    reg [ROW_BIT_WIDTH - 1:0] cursor_row = 0;
     
+    // New variables needed to differentiate cursor operation
+    // between display states
+    reg static_frame;
+    reg [13:0] screen_addr;
+
+    // Bootup duration counter (starts once static frame write finishes)
+    always @(posedge clk25MHz) begin
+        if (reset || state != BOOTUP) begin
+            boot_timer <= 27'd0;
+        end
+        else if (!static_frame && boot_timer < BOOT_DURATION) begin
+            boot_timer <= boot_timer + 27'd1;
+        end
+    end
     
     /* This FSM will be implemented as a conventional Verilog Moore FSM */
     
     // Next-state logic
     always @(*) begin
         case (state)
+
+        BOOTUP : begin
+            if (!static_frame && (boot_timer >= BOOT_DURATION || (key_is_valid && scancode == 8'h5a)))
+                next_state = START;
+            else
+                next_state = BOOTUP;
+        end
         
         START : begin
             if (key_is_valid && scancode == 8'h5a) /* Enter Key */ next_state = MENU;
@@ -100,22 +129,13 @@ module display_fsm #(
     // Sequential state control
     always @(posedge clk25MHz) begin
         if (reset) begin
-            state <= START;
+            state <= BOOTUP;
         end
         
         else begin
             state <= next_state;
         end
     end
-    
-    // Modified from old char_bufr.v implementation
-    reg [COL_BIT_WIDTH - 1:0] cursor_col = 0;
-    reg [ROW_BIT_WIDTH - 1:0] cursor_row = 0;
-    
-    // New variables needed to differentiate cursor operation
-    // between display states
-    reg static_frame;
-    reg [13:0] screen_addr;
     
     // Sequential VGA display output logic
     always @(posedge clk25MHz) begin
@@ -147,8 +167,144 @@ module display_fsm #(
             end
             
             // Output logic for both static and dynamic text display
-            
             case (state)
+
+            BOOTUP : begin
+                case (screen_addr)
+                // Horizontally centered "An" at Row 24, Cols 39-40
+                14'd1959: ASCII_code_write <= "A";
+                14'd1960: ASCII_code_write <= "n";
+
+                // NYU | TANDON Lockup (35x5 tiles) at Rows 27..31, Cols 22..56
+                14'd2182: ASCII_code_write <= 8'h80;
+                14'd2183: ASCII_code_write <= 8'h81;
+                14'd2184: ASCII_code_write <= 8'h81;
+                14'd2185: ASCII_code_write <= 8'h81;
+                14'd2186: ASCII_code_write <= 8'h81;
+                14'd2187: ASCII_code_write <= 8'h82;
+                14'd2198: ASCII_code_write <= 8'h83;
+                14'd2262: ASCII_code_write <= 8'h84;
+                14'd2263: ASCII_code_write <= 8'h85;
+                14'd2264: ASCII_code_write <= 8'h86;
+                14'd2265: ASCII_code_write <= 8'h87;
+                14'd2266: ASCII_code_write <= 8'h81;
+                14'd2267: ASCII_code_write <= 8'h82;
+                14'd2268: ASCII_code_write <= 8'h88;
+                14'd2269: ASCII_code_write <= 8'h89;
+                14'd2270: ASCII_code_write <= 8'h8A;
+                14'd2271: ASCII_code_write <= 8'h8B;
+                14'd2272: ASCII_code_write <= 8'h8C;
+                14'd2273: ASCII_code_write <= 8'h8D;
+                14'd2274: ASCII_code_write <= 8'h8A;
+                14'd2276: ASCII_code_write <= 8'h8E;
+                14'd2278: ASCII_code_write <= 8'h82;
+                14'd2279: ASCII_code_write <= 8'h8F;
+                14'd2280: ASCII_code_write <= 8'h90;
+                14'd2281: ASCII_code_write <= 8'h91;
+                14'd2282: ASCII_code_write <= 8'h92;
+                14'd2283: ASCII_code_write <= 8'h93;
+                14'd2284: ASCII_code_write <= 8'h94;
+                14'd2285: ASCII_code_write <= 8'h95;
+                14'd2286: ASCII_code_write <= 8'h96;
+                14'd2287: ASCII_code_write <= 8'h97;
+                14'd2288: ASCII_code_write <= 8'h98;
+                14'd2289: ASCII_code_write <= 8'h99;
+                14'd2290: ASCII_code_write <= 8'h9A;
+                14'd2291: ASCII_code_write <= 8'h9B;
+                14'd2292: ASCII_code_write <= 8'h9C;
+                14'd2293: ASCII_code_write <= 8'h9D;
+                14'd2294: ASCII_code_write <= 8'h9E;
+                14'd2295: ASCII_code_write <= 8'h9F;
+                14'd2296: ASCII_code_write <= 8'hA0;
+                14'd2342: ASCII_code_write <= 8'h84;
+                14'd2343: ASCII_code_write <= 8'hA1;
+                14'd2344: ASCII_code_write <= 8'hA2;
+                14'd2345: ASCII_code_write <= 8'hA3;
+                14'd2346: ASCII_code_write <= 8'h81;
+                14'd2347: ASCII_code_write <= 8'h82;
+                14'd2348: ASCII_code_write <= 8'hA4;
+                14'd2349: ASCII_code_write <= 8'hA5;
+                14'd2350: ASCII_code_write <= 8'hA6;
+                14'd2351: ASCII_code_write <= 8'hA7;
+                14'd2352: ASCII_code_write <= 8'hA8;
+                14'd2353: ASCII_code_write <= 8'hA9;
+                14'd2354: ASCII_code_write <= 8'hAA;
+                14'd2356: ASCII_code_write <= 8'hAB;
+                14'd2358: ASCII_code_write <= 8'h82;
+                14'd2360: ASCII_code_write <= 8'hA4;
+                14'd2362: ASCII_code_write <= 8'hAC;
+                14'd2363: ASCII_code_write <= 8'hAD;
+                14'd2364: ASCII_code_write <= 8'hAE;
+                14'd2365: ASCII_code_write <= 8'hAF;
+                14'd2366: ASCII_code_write <= 8'hB0;
+                14'd2367: ASCII_code_write <= 8'hB1;
+                14'd2368: ASCII_code_write <= 8'hB2;
+                14'd2369: ASCII_code_write <= 8'hB3;
+                14'd2370: ASCII_code_write <= 8'hB4;
+                14'd2371: ASCII_code_write <= 8'hB5;
+                14'd2373: ASCII_code_write <= 8'hB6;
+                14'd2374: ASCII_code_write <= 8'hA4;
+                14'd2375: ASCII_code_write <= 8'hB7;
+                14'd2376: ASCII_code_write <= 8'hB8;
+                14'd2422: ASCII_code_write <= 8'h84;
+                14'd2423: ASCII_code_write <= 8'h81;
+                14'd2424: ASCII_code_write <= 8'hB9;
+                14'd2425: ASCII_code_write <= 8'h81;
+                14'd2426: ASCII_code_write <= 8'h81;
+                14'd2427: ASCII_code_write <= 8'h82;
+                14'd2428: ASCII_code_write <= 8'hA4;
+                14'd2429: ASCII_code_write <= 8'hBA;
+                14'd2430: ASCII_code_write <= 8'hBB;
+                14'd2432: ASCII_code_write <= 8'hAA;
+                14'd2434: ASCII_code_write <= 8'hBC;
+                14'd2435: ASCII_code_write <= 8'hBD;
+                14'd2436: ASCII_code_write <= 8'hBE;
+                14'd2438: ASCII_code_write <= 8'h82;
+                14'd2440: ASCII_code_write <= 8'hA4;
+                14'd2441: ASCII_code_write <= 8'hBF;
+                14'd2442: ASCII_code_write <= 8'hC0;
+                14'd2443: ASCII_code_write <= 8'hC1;
+                14'd2444: ASCII_code_write <= 8'hC2;
+                14'd2445: ASCII_code_write <= 8'hC3;
+                14'd2446: ASCII_code_write <= 8'hC4;
+                14'd2447: ASCII_code_write <= 8'hB1;
+                14'd2448: ASCII_code_write <= 8'hC5;
+                14'd2449: ASCII_code_write <= 8'hC6;
+                14'd2450: ASCII_code_write <= 8'hC7;
+                14'd2451: ASCII_code_write <= 8'hC8;
+                14'd2452: ASCII_code_write <= 8'hC9;
+                14'd2453: ASCII_code_write <= 8'hCA;
+                14'd2454: ASCII_code_write <= 8'hA4;
+                14'd2455: ASCII_code_write <= 8'hCB;
+                14'd2456: ASCII_code_write <= 8'hCC;
+                14'd2502: ASCII_code_write <= 8'h84;
+                14'd2503: ASCII_code_write <= 8'h81;
+                14'd2504: ASCII_code_write <= 8'hCD;
+                14'd2505: ASCII_code_write <= 8'h81;
+                14'd2506: ASCII_code_write <= 8'h81;
+                14'd2507: ASCII_code_write <= 8'h82;
+                14'd2518: ASCII_code_write <= 8'h82;
+
+                // Horizontally centered "Computer System" at Row 34, Cols 32-46
+                14'd2752: ASCII_code_write <= "C";
+                14'd2753: ASCII_code_write <= "o";
+                14'd2754: ASCII_code_write <= "m";
+                14'd2755: ASCII_code_write <= "p";
+                14'd2756: ASCII_code_write <= "u";
+                14'd2757: ASCII_code_write <= "t";
+                14'd2758: ASCII_code_write <= "e";
+                14'd2759: ASCII_code_write <= "r";
+                14'd2760: ASCII_code_write <= " ";
+                14'd2761: ASCII_code_write <= "S";
+                14'd2762: ASCII_code_write <= "y";
+                14'd2763: ASCII_code_write <= "s";
+                14'd2764: ASCII_code_write <= "t";
+                14'd2765: ASCII_code_write <= "e";
+                14'd2766: ASCII_code_write <= "m";
+
+                default: ASCII_code_write <= " ";
+                endcase
+            end
             
             START : begin
                 
@@ -606,7 +762,7 @@ module display_fsm #(
         end
     end
     
-    // Viewport Sliding Window (Seqential) Logic
+    // Viewport Sliding Window (Sequential) Logic
     always @(posedge clk25MHz) begin
         if (reset || next_state != state) begin
             viewport_scroll_top_row <= 0;
