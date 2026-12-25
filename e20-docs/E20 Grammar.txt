@@ -54,7 +54,7 @@ T = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT, OP_JR,
      REGISTER, INTEGER, IDENTIFIER,
      DIRECTIVE_FILL,
      COMMA, COLON, LPAREN, RPAREN,
-     NEWLINE, EOF}
+     TAB, NEWLINE, EOT}
 
 S = <program>
 
@@ -80,23 +80,24 @@ P = {
                                OP_JMPM (INTEGER | IDENTIFIER)
                                LPAREN REGISTER RPAREN
 
-      <M-type instruction> -> OP_SWI INTEGER COMMA REGISTER |
-                              (OP_LW | OP_SW) INTEGER LPAREN REGISTER RPAREN
+      <M-type instruction> -> OP_SWI INTEGER COMMA REGISTER | (OP_LW | OP_SW)
+                              REGISTER COMMA INTEGER LPAREN REGISTER RPAREN
 
-      <pseudo-instruction> -> (OP_MOVI REGISTER INTEGER) | OP_NOP | OP_HALT
+      <pseudo-instruction> ->  OP_NOP | OP_HALT | 
+                               (OP_MOVI REGISTER COMMA (INTEGER | IDENTIFIER))
 
       <label> -> IDENTIFIER COLON
 
       <directive> -> DIRECTIVE_FILL (INTEGER | IDENTIFIER)
 
-      <end-of-source> -> EOF
+      <end-of-source> -> EOT
      }
 
 - A "small" aside: The positive closure operator A⁺ denotes one or more
                    repetitions of A. For the benefit of readers conducting a
                    formal analysis of G, it is expanded into an equivalent
                    right-recursive BNF production. Specifically, A⁺ expands
-                   to X -> A | AX where X is (new) nonterminal (in N)
+                   to X -> A | AX where X is a (new) nonterminal (in N)
                    representing the repeated sequence (e.g. <source lines>).
                    This addendum was made simply because I am lazy and prefer
                    the notation of the positive closure but I realize that
@@ -120,9 +121,24 @@ P = {
   production rules to ensure a derivation of the form A =>⁺ A cannot occur
   which can be seen by observing that no member of P defines a non-terminal
   recursively nor is G a self-embedding grammar (that is to say that no
-  non-terminal
+  non-terminal appears on the left side of a production rule which can
+  be non-trivially derived in another rule)
 
-- ...
+- To show that G is a reduced grammar, it must be the case that every element
+  of N must be reachable from S and these elements must all be terminating
+  (that is to say, each non-terminal can produce a terminal string in when
+  the non-terminal appears in a  sentenital from), it can be seen in P that
+  there exists no non-terminating non-terminal in any production and all
+  non-terminals are reachable from <program> (or S)
+
+- For G to be a context-free grammar, each production in P must take the
+  form α -> β where |α| ≤ |β|, α ∈ N, β ∈ V (though strictly speaking,
+  it should be the case that |α| = 1); looking at every syntax rule in
+  P, it is clear that the left hand side of each production contains
+  only one non-terminal and the right hand side contains a non empty
+  string of non-terminals and terminals
+
+    - V = (N ∪ T)⁺
 
 - Now that it has been shown that G is a reduced, ε-free, cycle-free,
   context-free grammar, a proper LL(1) lexer & parser can be created
@@ -131,26 +147,38 @@ P = {
 - To assist in the actual development of the lexer and parser the FIRST()
   and FOLLOW() sets will be defined for each element in N...
 
-    - FIRST(<program>) = {}
-    - FIRST(<source line>) = {}
-    - FIRST(<valid instruction>) = {}
-    - FIRST(<R-type instruction>) = {}
-    - FIRST(<I-type instruction>) = {}
-    - FIRST(<J-type instruction>) = {}
-    - FIRST(<M-type instruction>) = {}
-    - FIRST(<pseudo-instruction>) = {}
-    - FIRST(<label>) = {}
-    - FIRST(<directive>) = {}
-    - FIRST(<end of source>) = {}
+    - FIRST(<program>) = {IDENTIFIER, OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT,
+                          OP_JR, OP_SLTI, OP_JEQ, OP_ADDI, OP_J, OP_JAL, OP_LW,
+                          OP_SW, OP_SWI, OP_JMPM, OP_MOVI, OP_NOP, OP_HALT,
+                          DIRECTIVE_FILL, NEWLINE}
 
-    - FOLLOW(<program>) = {}
-    - FOLLOW(<source line>) = {}
-    - FOLLOW(<valid instruction>) = {}
-    - FOLLOW(<R-type instruction>) = {}
-    - FOLLOW(<I-type instruction>) = {}
-    - FOLLOW(<J-type instruction>) = {}
-    - FOLLOW(<M-type instruction>) = {}
-    - FOLLOW(<pseudo-instruction>) = {}
-    - FOLLOW(<label>) = {}
-    - FOLLOW(<directive>) = {}
-    - FOLLOW(<end of source>) = ∅
+    - FIRST(<source line>) = {IDENTIFIER, OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT,
+                              OP_JR, OP_SLTI, OP_JEQ, OP_ADDI, OP_J, OP_JAL,
+                              OP_LW, OP_SW, OP_SWI, OP_JMPM, OP_MOVI, OP_NOP,
+                              OP_HALT, DIRECTIVE_FILL}
+
+    - FIRST(<valid instruction>) = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT,
+                                    OP_JR, OP_SLTI, OP_JEQ, OP_ADDI, OP_J,
+                                    OP_JAL, OP_LW, OP_SW, OP_SWI, OP_JMPM,
+                                    OP_MOVI, OP_NOP, OP_HALT}
+
+    - FIRST(<R-type instruction>) = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT}
+
+    - FIRST(<I-type instruction>) = {OP_SLTI, OP_JEQ, OP_ADDI}
+
+    - FIRST(<J-type instruction>) = {OP_JR, OP_J, OP_JAL, OP_JPM}
+
+    - FIRST(<M-type instruction>) = {OP_LW, OP_SW, OP_SWI}
+
+    - FIRST(<pseudo-instruction>) = {OP_MOVI, OP_NOP, OP_HALT}
+
+    - FIRST(<label>) = {IDENTIFIER}
+
+    - FIRST(<directive>) = {DIRECTIVE_FILL}
+
+    - FIRST(<end of source>) = {EOT}
+
+    - FOLLOW(<program>) = FOLLOW(<end of source>) = {EOT}
+    - FOLLOW(<source line>) = FOLLOW(<directive>) = {NEWLINE}
+    - FOLLOW(<valid instruction>) = FIRST(<source line>) ∪ {EOT}
+    - FOLLOW(<label>) = FIRST(<valid instruction>) ∪ {DIRECRIVE_FILL, NEWLINE}
