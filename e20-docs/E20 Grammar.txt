@@ -45,7 +45,7 @@ An Attempt at an Informal Deterministic Grammar for the E20 Computer...
 N = {<program>, <source line>, <valid instruction>,
      <R-type instruction>, <I-type instruction>, <J-type instruction>,
      <M-type instruction>, <label>, <pseudo-instruction>,
-     <directive>, <end-of-source>}
+     <directive>, <end of source>}
 
 T = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT, OP_JR,
      OP_SLTI, OP_JEQ, OP_ADDI, OP_J, OP_JAL,
@@ -59,7 +59,7 @@ T = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT, OP_JR,
 S = <program>
 
 P = {
-      <program> -> <source line>⁺ <end-of-source>
+      <program> -> <source line>⁺ <end of source>
 
       <source line> -> (<label> (<valid instruction> | <directive>) |
                         <valid instruction> | <directive>) NEWLINE
@@ -166,7 +166,7 @@ P = {
 
     - FIRST(<I-type instruction>) = {OP_SLTI, OP_JEQ, OP_ADDI}
 
-    - FIRST(<J-type instruction>) = {OP_JR, OP_J, OP_JAL, OP_JPM}
+    - FIRST(<J-type instruction>) = {OP_JR, OP_J, OP_JAL, OP_JMPM}
 
     - FIRST(<M-type instruction>) = {OP_LW, OP_SW, OP_SWI}
 
@@ -179,6 +179,6 @@ P = {
     - FIRST(<end of source>) = {EOT}
 
     - FOLLOW(<program>) = FOLLOW(<end of source>) = {EOT}
-    - FOLLOW(<source line>) = FOLLOW(<directive>) = {NEWLINE}
-    - FOLLOW(<valid instruction>) = FIRST(<source line>) ∪ {EOT}
-    - FOLLOW(<label>) = FIRST(<valid instruction>) ∪ {DIRECRIVE_FILL, NEWLINE}
+    - FOLLOW(<source line>) = FIRST(<source line>) ∪ {EOT}
+    - FOLLOW(<valid instruction>) = FOLLOW(<directive>) = {NEWLINE}
+    - FOLLOW(<label>) = FIRST(<valid instruction>) ∪ {DIRECTIVE_FILL, NEWLINE}
