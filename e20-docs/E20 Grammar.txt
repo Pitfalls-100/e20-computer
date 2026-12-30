@@ -49,7 +49,7 @@ N = {<program>, <source line>, <valid instruction>,
 
 T = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT, OP_JR,
      OP_SLTI, OP_JEQ, OP_ADDI, OP_J, OP_JAL,
-     OP_LW, OP_SW, OP_SWI, OP_JMPM,
+     OP_LW, OP_SW,
      OP_MOVI, OP_NOP, OP_HALT,
      REGISTER, INTEGER, IDENTIFIER,
      DIRECTIVE_FILL,
@@ -76,12 +76,10 @@ P = {
                               (INTEGER | IDENTIFIER)
 
       <J-type instruction> ->  (OP_JR REGISTER) |
-                               (OP_J | OP_JAL) (INTEGER | IDENTIFIER) |
-                               OP_JMPM (INTEGER | IDENTIFIER)
-                               LPAREN REGISTER RPAREN
+                               (OP_J | OP_JAL) (INTEGER | IDENTIFIER)
 
-      <M-type instruction> -> OP_SWI INTEGER COMMA REGISTER | (OP_LW | OP_SW)
-                              REGISTER COMMA INTEGER LPAREN REGISTER RPAREN
+      <M-type instruction> -> (OP_LW | OP_SW) (INTEGER |IDENTIFIER) COMMA
+                              INTEGER LPAREN REGISTER RPAREN
 
       <pseudo-instruction> ->  OP_NOP | OP_HALT | 
                                (OP_MOVI REGISTER COMMA (INTEGER | IDENTIFIER))
@@ -149,26 +147,26 @@ P = {
 
     - FIRST(<program>) = {IDENTIFIER, OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT,
                           OP_JR, OP_SLTI, OP_JEQ, OP_ADDI, OP_J, OP_JAL, OP_LW,
-                          OP_SW, OP_SWI, OP_JMPM, OP_MOVI, OP_NOP, OP_HALT,
-                          DIRECTIVE_FILL, NEWLINE}
+                          OP_SW, OP_MOVI, OP_NOP, OP_HALT, DIRECTIVE_FILL,
+                          NEWLINE}
 
     - FIRST(<source line>) = {IDENTIFIER, OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT,
                               OP_JR, OP_SLTI, OP_JEQ, OP_ADDI, OP_J, OP_JAL,
-                              OP_LW, OP_SW, OP_SWI, OP_JMPM, OP_MOVI, OP_NOP,
-                              OP_HALT, DIRECTIVE_FILL}
+                              OP_LW, OP_SW, OP_MOVI, OP_NOP, OP_HALT,
+                              DIRECTIVE_FILL}
 
     - FIRST(<valid instruction>) = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT,
                                     OP_JR, OP_SLTI, OP_JEQ, OP_ADDI, OP_J,
-                                    OP_JAL, OP_LW, OP_SW, OP_SWI, OP_JMPM,
-                                    OP_MOVI, OP_NOP, OP_HALT}
+                                    OP_JAL, OP_LW, OP_SW,  OP_MOVI, OP_NOP,
+                                    OP_HALT}
 
     - FIRST(<R-type instruction>) = {OP_ADD, OP_SUB, OP_OR, OP_AND, OP_SLT}
 
     - FIRST(<I-type instruction>) = {OP_SLTI, OP_JEQ, OP_ADDI}
 
-    - FIRST(<J-type instruction>) = {OP_JR, OP_J, OP_JAL, OP_JMPM}
+    - FIRST(<J-type instruction>) = {OP_JR, OP_J, OP_JAL}
 
-    - FIRST(<M-type instruction>) = {OP_LW, OP_SW, OP_SWI}
+    - FIRST(<M-type instruction>) = {OP_LW, OP_SW}
 
     - FIRST(<pseudo-instruction>) = {OP_MOVI, OP_NOP, OP_HALT}
 
