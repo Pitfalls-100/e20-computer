@@ -10,8 +10,8 @@
 // Target Devices: Basys3
 // Tool Versions: Vivado 2026.1
 // Description: A finite state machine that will control the E20's VGA display
-//              "datapath" with 6 frames: start, menu, source, cpu, asm, and 
-//              cache (the latter 3 will be implemented during Phase 2 of the
+//              "datapath" with 6 frames: bootup, start, menu, source, cpu, and
+//              asm (the latter 2 will be implemented during Phase 2 of the
 //              project)
 // 
 // Dependencies: 

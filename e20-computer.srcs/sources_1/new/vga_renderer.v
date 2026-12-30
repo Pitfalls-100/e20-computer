@@ -106,7 +106,7 @@ module vga_renderer(
     end
     
     wire [7:0] row_data;
-    font_rom ROM (
+    font_rom e20_font (
         .clk       (clk25MHz),
         .asciiCode (char_data),
         .charRow   (glyph_y_delay),
@@ -120,7 +120,7 @@ module vga_renderer(
     // Foreground color selection:
     // - During BOOTUP: custom logo tiles (0x80..0xCD) render in white (12'hFFF),
     //   while standard ASCII text ("An", "Computer System") renders in neon green (12'h0F0).
-    // - During Phase 2 ASM frame: assert use_color_override with 12'hFFF ("Done!") or 12'hF00 ("Error!").
+    // - During ASM frame: assert use_color_override with 12'hFFF ("Done!") or 12'hF00 ("Error!").
     // - All other text defaults to neon green (12'h0F0).
     reg [11:0] active_fg_color;
     always @(*) begin

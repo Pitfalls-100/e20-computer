@@ -13,7 +13,7 @@
 //              and 640x480 VGA text renderer on the Basys 3.
 //////////////////////////////////////////////////////////////////////////////////
 
-module e20_top (
+module e20_phase1_demo (
     input  wire       clk,       // 100 MHz Basys 3 onboard clock (W5)
     input  wire       btnC,      // Center pushbutton reset (U18)
     input  wire       PS2Clk,    // Pmod PS2 / USB-HID PS2 clock
