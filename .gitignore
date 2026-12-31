@@ -8,6 +8,8 @@
 *.ip_user_files/
 *.ioplanning/
 *.Xil/
+*.mcs
+*.prm
 
 # Log and temporary status files
 *.log
