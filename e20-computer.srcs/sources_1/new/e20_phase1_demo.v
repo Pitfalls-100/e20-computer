@@ -141,7 +141,7 @@ module e20_phase1_demo (
         .char_data               (char_data),
         .cursor_col              (glyph_pix_col),
         .cursor_row              (glyph_pix_row),
-        .cursor_en               (display_state == 3'd2), // SOURCE state only
+        .cursor_en               (display_state == 3'd3), // SOURCE state only
         .viewport_scroll_top_row (viewport_scroll_top_row),
         .char_addr               (read_addr),
         .vga_red                 (vgaRed),
