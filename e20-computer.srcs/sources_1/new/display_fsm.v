@@ -65,7 +65,17 @@ module display_fsm #(
 
     // Combinational read port for HEXDUMP rendering in vga_renderer
     input  wire [6:0]                  dump_rd_addr,
-    output wire [15:0]                 dump_rd_data
+    output wire [15:0]                 dump_rd_data,
+
+    // CPU control & trace capture interface
+    output reg                         cpu_start,
+    input  wire                        cpu_trace_we,
+    input  wire [152:0]                cpu_trace_data,
+
+    // Combinational read port for CPU trace rendering in vga_renderer
+    input  wire [6:0]                  trace_rd_addr,
+    output wire [152:0]                trace_rd_data,
+    output reg  [6:0]                  trace_count
     );
 
     localparam NUM_VIEWPORT_LINES = 7'd59;
@@ -76,11 +86,17 @@ module display_fsm #(
     localparam SOURCE  = 3'd3;
     localparam ASM     = 3'd4;
     localparam HEXDUMP = 3'd5;
+    localparam CPU     = 3'd6;
 
+    // HEXDUMP capture memory
     localparam DUMP_DEPTH = 128;
     reg [15:0] dump_mem [0:DUMP_DEPTH-1];
-
     assign dump_rd_data = dump_mem[dump_rd_addr];
+
+    // CPU trace capture memory (128 executed instructions)
+    localparam TRACE_DEPTH = 128;
+    reg [152:0] trace_mem [0:TRACE_DEPTH-1];
+    assign trace_rd_data = trace_mem[trace_rd_addr];
 
     reg asm_finished;
 
@@ -125,6 +141,8 @@ module display_fsm #(
                     next_state = SOURCE;
                 else if (key_is_valid && scancode == 8'h1E) // 2
                     next_state = ASM;
+                else if (key_is_valid && scancode == 8'h26) // 3
+                    next_state = CPU;
                 else if (key_is_valid && scancode == 8'h76) // Esc
                     next_state = START;
                 else
@@ -152,6 +170,13 @@ module display_fsm #(
                     next_state = HEXDUMP;
             end
 
+            CPU: begin
+                if (key_is_valid && scancode == 8'h76) // Esc
+                    next_state = MENU;
+                else
+                    next_state = CPU;
+            end
+
             SOURCE: begin
                 if (key_is_valid && scancode == 8'h76) // Esc
                     next_state = MENU;
@@ -171,10 +196,11 @@ module display_fsm #(
             state <= next_state;
     end
 
-    // Sequential control logic (char_bufr is ONLY written in SOURCE state)
+    // Sequential control logic
     always @(posedge clk25MHz) begin
         write_en  <= 1'b0;
         asm_start <= 1'b0;
+        cpu_start <= 1'b0;
 
         if (reset) begin
             cursor_row     <= 0;
@@ -184,6 +210,7 @@ module display_fsm #(
             lat_err_syntax <= 1'b0;
             lat_err_symbol <= 1'b0;
             lat_word_count <= 13'd0;
+            trace_count    <= 7'd0;
         end else if (next_state != state) begin
             if (next_state == ASM) begin
                 asm_finished   <= 1'b0;
@@ -192,6 +219,9 @@ module display_fsm #(
                 lat_err_symbol <= 1'b0;
                 lat_word_count <= 13'd0;
                 asm_start      <= 1'b1;
+            end else if (next_state == CPU) begin
+                trace_count    <= 7'd0;
+                cpu_start      <= 1'b1;
             end
         end else if (state == ASM && !asm_finished) begin
             if (asm_ram_we && asm_ram_addr < DUMP_DEPTH) begin
@@ -205,10 +235,14 @@ module display_fsm #(
                 lat_word_count <= asm_word_count;
                 asm_finished   <= 1'b1;
             end
+        end else if (state == CPU) begin
+            if (cpu_trace_we && trace_count < TRACE_DEPTH) begin
+                trace_mem[trace_count] <= cpu_trace_data;
+                trace_count            <= trace_count + 7'd1;
+            end
         end else if (state == SOURCE) begin
             if (key_is_valid && scancode != 8'h76) begin
                 if (ASCII_char == 8'h08) begin
-                    // BACKSPACE
                     if (cursor_col > 0) begin
                         write_en         <= 1'b1;
                         cursor_col       <= cursor_col - 1;
@@ -222,13 +256,11 @@ module display_fsm #(
                         ASCII_code_write <= " ";
                     end
                 end else if (ASCII_char == 8'h0d) begin
-                    // ENTER (Carriage Return)
                     if (cursor_row < LINES_NUM - 1) begin
                         cursor_col <= 0;
                         cursor_row <= cursor_row + 1;
                     end
                 end else if (ASCII_char == 8'h09) begin
-                    // TAB
                     if (cursor_col < CHARS_NUM - 4) begin
                         cursor_col <= cursor_col + 4;
                     end else if (cursor_row < LINES_NUM - 1) begin
@@ -236,7 +268,6 @@ module display_fsm #(
                         cursor_col <= 0;
                     end
                 end else if (ASCII_char == 8'h81) begin
-                    // Left arrow
                     if (cursor_col > 0) begin
                         cursor_col <= cursor_col - 1;
                     end else if (cursor_row > 0) begin
@@ -244,15 +275,12 @@ module display_fsm #(
                         cursor_col <= CHARS_NUM - 1;
                     end
                 end else if (ASCII_char == 8'h8D) begin
-                    // Up arrow
                     if (cursor_row > 0)
                         cursor_row <= cursor_row - 1;
                 end else if (ASCII_char == 8'h90) begin
-                    // Down arrow
                     if (cursor_row < LINES_NUM - 1)
                         cursor_row <= cursor_row + 1;
                 end else if (ASCII_char == 8'h9D) begin
-                    // Right arrow
                     if (cursor_col < CHARS_NUM - 1) begin
                         cursor_col <= cursor_col + 1;
                     end else if (cursor_row < LINES_NUM - 1) begin
@@ -260,7 +288,6 @@ module display_fsm #(
                         cursor_row <= cursor_row + 1;
                     end
                 end else begin
-                    // Printable character
                     write_en         <= 1'b1;
                     ASCII_code_write <= ASCII_char;
                     write_addr       <= (cursor_row * CHARS_NUM) + cursor_col;

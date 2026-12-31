@@ -21,36 +21,63 @@
 //////////////////////////////////////////////////////////////////////////////////
 
 
+`timescale 1ns / 1ps
+//////////////////////////////////////////////////////////////////////////////////
+// Company: 
+// Engineer: Pitfalls-100
+// 
+// Create Date: 11/15/2026 02:48:45 PM
+// Design Name: 
+// Module Name: vga_renderer
+// Project Name: e20-computer
+// Target Devices: Basys3
+// Tool Versions: Vivado 2026.1
+// Description: A VGA text render that relies on the VGA synchronization and ROM
+//              submodules to display text in the viewport of an ACER Monitor
+// 
+// Dependencies: 
+// 
+// Revision:
+// Revision 0.01 - File Created
+// Additional Comments:
+// 
+//////////////////////////////////////////////////////////////////////////////////
+
+
 module vga_renderer(
-    input         clk25MHz,
-    input         reset,
+    input          clk25MHz,
+    input          reset,
     // VGA sync inputs
-    input  [9:0]  pixel_x, pixel_y,
-    input         video_on, hsync, vsync,
+    input  [9:0]   pixel_x, pixel_y,
+    input          video_on, hsync, vsync,
     // Character buffer read data (used ONLY in SOURCE state)
-    input  [7:0]  char_data,
+    input  [7:0]   char_data,
     // Display state & assembler status inputs
-    input         asm_busy,
-    input  [2:0]  display_state,
-    input         lat_err_lex,
-    input         lat_err_syntax,
-    input         lat_err_symbol,
-    input  [12:0] lat_word_count,
+    input          asm_busy,
+    input  [2:0]   display_state,
+    input          lat_err_lex,
+    input          lat_err_syntax,
+    input          lat_err_symbol,
+    input  [12:0]  lat_word_count,
     // HEXDUMP read port connected to display_fsm's dump_mem
-    output [6:0]  dump_rd_addr,
-    input  [15:0] dump_rd_data,
+    output [6:0]   dump_rd_addr,
+    input  [15:0]  dump_rd_data,
+    // CPU trace read port connected to display_fsm's trace_mem
+    output [6:0]   trace_rd_addr,
+    input  [152:0] trace_rd_data,
+    input  [6:0]   trace_count,
     // Optional color override
-    input  [11:0] text_color_override,
-    input         use_color_override,
+    input  [11:0]  text_color_override,
+    input          use_color_override,
     // Cursor inputs
-    input  [6:0]  cursor_col,
-    input  [6:0]  cursor_row,
-    input         cursor_en,
-    input  [6:0]  viewport_scroll_top_row,
+    input  [6:0]   cursor_col,
+    input  [6:0]   cursor_row,
+    input          cursor_en,
+    input  [6:0]   viewport_scroll_top_row,
     // Outputs
-    output [13:0] char_addr,
-    output [3:0]  vga_red, vga_green, vga_blue,
-    output        hsync_out, vsync_out
+    output [13:0]  char_addr,
+    output [3:0]   vga_red, vga_green, vga_blue,
+    output         hsync_out, vsync_out
     );
 
     localparam BOOTUP  = 3'd0;
@@ -59,6 +86,7 @@ module vga_renderer(
     localparam SOURCE  = 3'd3;
     localparam ASM     = 3'd4;
     localparam HEXDUMP = 3'd5;
+    localparam CPU     = 3'd6;
 
     function [7:0] hex_to_ascii(input [3:0] nibble);
         hex_to_ascii = (nibble < 4'd10) ? ("0" + nibble) : ("A" + (nibble - 4'd10));
@@ -80,6 +108,29 @@ module vga_renderer(
     wire [2:0]  hd_word_idx  = (col - 7'd23) / 5;
     wire [2:0]  hd_char_idx  = (col - 7'd23) % 5;
     assign dump_rd_addr      = hd_base_addr[6:0] + {4'b0000, hd_word_idx};
+
+    // Drive trace_mem read address directly from VGA row (Row 0 = header, Rows 1..59 = data)
+    assign trace_rd_addr = (row > 7'd0) ? (row - 7'd1) : 7'd0;
+
+    // Unpack 153-bit trace entry:
+    // {pc[12:0], r7..r0[127:0], func_alu[2:0], mux_alu, mux_pc[1:0], mux_rf, mux_tgt[1:0], mux_dst[1:0], we_rf}
+    wire [15:0] tr_pc = {3'b000, trace_rd_data[152:140]};
+    wire [15:0] tr_r0 = trace_rd_data[27:12];
+    wire [15:0] tr_r1 = trace_rd_data[43:28];
+    wire [15:0] tr_r2 = trace_rd_data[59:44];
+    wire [15:0] tr_r3 = trace_rd_data[75:60];
+    wire [15:0] tr_r4 = trace_rd_data[91:76];
+    wire [15:0] tr_r5 = trace_rd_data[107:92];
+    wire [15:0] tr_r6 = trace_rd_data[123:108];
+    wire [15:0] tr_r7 = trace_rd_data[139:124];
+    wire [2:0]  tr_fa = trace_rd_data[11:9];
+    wire        tr_ma = trace_rd_data[8];
+    wire [1:0]  tr_mp = trace_rd_data[7:6];
+    wire        tr_mr = trace_rd_data[5];
+    wire [1:0]  tr_mt = trace_rd_data[4:3];
+    wire [1:0]  tr_md = trace_rd_data[2:1];
+    wire        tr_wr = trace_rd_data[0];
+    wire        tr_wd = 1'b0;
 
     // Combinational UI character generator for all non-SOURCE states
     reg [7:0] ui_char;
@@ -200,7 +251,7 @@ module vga_renderer(
                     14'd2506: ui_char = 8'h81;
                     14'd2507: ui_char = 8'h82;
                     14'd2518: ui_char = 8'h82;
-                    
+
                     14'd2752: ui_char = "C";
                     14'd2753: ui_char = "o";
                     14'd2754: ui_char = "m";
@@ -209,14 +260,13 @@ module vga_renderer(
                     14'd2757: ui_char = "t";
                     14'd2758: ui_char = "e";
                     14'd2759: ui_char = "r";
-                    // default case handles space here
                     14'd2761: ui_char = "S";
                     14'd2762: ui_char = "y";
                     14'd2763: ui_char = "s";
                     14'd2764: ui_char = "t";
                     14'd2765: ui_char = "e";
                     14'd2766: ui_char = "m";
-                    
+
                     default:  ui_char = " ";
                 endcase
             end
@@ -230,18 +280,14 @@ module vga_renderer(
                     14'd2270: ui_char = "o";
                     14'd2271: ui_char = "m";
                     14'd2272: ui_char = "e";
-                    // default case handles space here
                     14'd2274: ui_char = "t";
                     14'd2275: ui_char = "o";
-                    // default case handles space here
                     14'd2277: ui_char = "t";
                     14'd2278: ui_char = "h";
                     14'd2279: ui_char = "e";
-                    // default case handles space here
                     14'd2281: ui_char = "E";
                     14'd2282: ui_char = "2";
                     14'd2283: ui_char = "0";
-                    // default case handles space here
                     14'd2285: ui_char = "C";
                     14'd2286: ui_char = "o";
                     14'd2287: ui_char = "m";
@@ -251,7 +297,7 @@ module vga_renderer(
                     14'd2291: ui_char = "e";
                     14'd2292: ui_char = "r";
                     14'd2293: ui_char = "!";
-                    
+
                     default:  ui_char = " ";
                 endcase
             end
@@ -263,22 +309,18 @@ module vga_renderer(
                     14'd4:    ui_char = "l";
                     14'd5:    ui_char = "l";
                     14'd6:    ui_char = "o";
-                    // default case handles space here
                     14'd8:    ui_char = "u";
                     14'd9:    ui_char = "s";
                     14'd10:   ui_char = "e";
                     14'd11:   ui_char = "r";
                     14'd12:   ui_char = ",";
-                    // default case handles space here
                     14'd14:   ui_char = "t";
                     14'd15:   ui_char = "h";
                     14'd16:   ui_char = "e";
-                    // default case handles space here
                     14'd18:   ui_char = "s";
                     14'd19:   ui_char = "o";
                     14'd20:   ui_char = "l";
                     14'd21:   ui_char = "e";
-                    // default case handles space here
                     14'd23:   ui_char = "p";
                     14'd24:   ui_char = "u";
                     14'd25:   ui_char = "r";
@@ -286,15 +328,12 @@ module vga_renderer(
                     14'd27:   ui_char = "o";
                     14'd28:   ui_char = "s";
                     14'd29:   ui_char = "e";
-                    // default case handles space here
                     14'd31:   ui_char = "o";
                     14'd32:   ui_char = "f";
-                    // default case handles space here
                     14'd34:   ui_char = "t";
                     14'd35:   ui_char = "h";
                     14'd36:   ui_char = "i";
                     14'd37:   ui_char = "s";
-                    // default case handles space here
                     14'd39:   ui_char = "c";
                     14'd40:   ui_char = "o";
                     14'd41:   ui_char = "m";
@@ -303,38 +342,31 @@ module vga_renderer(
                     14'd44:   ui_char = "t";
                     14'd45:   ui_char = "e";
                     14'd46:   ui_char = "r";
-                    // default case handles space here
                     14'd48:   ui_char = "i";
                     14'd49:   ui_char = "s";
-                    // default case handles space here
                     14'd51:   ui_char = "t";
                     14'd52:   ui_char = "o";
-                    // default case handles space here
                     14'd54:   ui_char = "e";
                     14'd55:   ui_char = "n";
                     14'd56:   ui_char = "c";
                     14'd57:   ui_char = "o";
                     14'd58:   ui_char = "d";
                     14'd59:   ui_char = "e";
-                    // default case handles space here
                     14'd61:   ui_char = "a";
                     14'd62:   ui_char = "n";
                     14'd63:   ui_char = "d";
-                    // default case handles space here
                     14'd65:   ui_char = "r";
                     14'd66:   ui_char = "u";
                     14'd67:   ui_char = "n";
-                    // default case handles space here
                     14'd69:   ui_char = "v";
                     14'd70:   ui_char = "a";
                     14'd71:   ui_char = "l";
                     14'd72:   ui_char = "i";
                     14'd73:   ui_char = "d";
-                    // default case handles space here
                     14'd75:   ui_char = "E";
                     14'd76:   ui_char = "2";
                     14'd77:   ui_char = "0";
-                    
+
                     14'd81:   ui_char = "a";
                     14'd82:   ui_char = "s";
                     14'd83:   ui_char = "s";
@@ -343,7 +375,6 @@ module vga_renderer(
                     14'd86:   ui_char = "b";
                     14'd87:   ui_char = "l";
                     14'd88:   ui_char = "y";
-                    // default case handles space here
                     14'd90:   ui_char = "i";
                     14'd91:   ui_char = "n";
                     14'd92:   ui_char = "s";
@@ -355,21 +386,17 @@ module vga_renderer(
                     14'd98:   ui_char = "i";
                     14'd99:   ui_char = "o";
                     14'd100:  ui_char = "n";
-                    // default case handles space here
                     14'd102:  ui_char = "c";
                     14'd103:  ui_char = "o";
                     14'd104:  ui_char = "d";
                     14'd105:  ui_char = "e";
                     14'd106:  ui_char = ",";
-                    // default case handles space here
                     14'd108:  ui_char = "u";
                     14'd109:  ui_char = "s";
                     14'd110:  ui_char = "e";
-                    // default case handles space here
                     14'd112:  ui_char = "t";
                     14'd113:  ui_char = "h";
                     14'd114:  ui_char = "e";
-                    // default case handles space here
                     14'd116:  ui_char = "n";
                     14'd117:  ui_char = "u";
                     14'd118:  ui_char = "m";
@@ -379,28 +406,23 @@ module vga_renderer(
                     14'd122:  ui_char = "c";
                     14'd123:  ui_char = "a";
                     14'd124:  ui_char = "l";
-                    // default case handles space here
                     14'd126:  ui_char = "k";
                     14'd127:  ui_char = "e";
                     14'd128:  ui_char = "y";
                     14'd129:  ui_char = "s";
-                    // default case handles space here
                     14'd131:  ui_char = "l";
                     14'd132:  ui_char = "i";
                     14'd133:  ui_char = "s";
                     14'd134:  ui_char = "t";
                     14'd135:  ui_char = "e";
                     14'd136:  ui_char = "d";
-                    // default case handles space here
                     14'd138:  ui_char = "b";
                     14'd139:  ui_char = "e";
                     14'd140:  ui_char = "l";
                     14'd141:  ui_char = "o";
                     14'd142:  ui_char = "w";
-                    // default case handles space here
                     14'd144:  ui_char = "t";
                     14'd145:  ui_char = "o";
-                    // default case handles space here
                     14'd147:  ui_char = "n";
                     14'd148:  ui_char = "a";
                     14'd149:  ui_char = "v";
@@ -409,11 +431,10 @@ module vga_renderer(
                     14'd152:  ui_char = "a";
                     14'd153:  ui_char = "t";
                     14'd154:  ui_char = "e";
-                    // default case handles space here
                     14'd156:  ui_char = "t";
                     14'd157:  ui_char = "h";
                     14'd158:  ui_char = "e";
-                    
+
                     14'd173:  ui_char = "c";
                     14'd174:  ui_char = "o";
                     14'd175:  ui_char = "m";
@@ -422,44 +443,35 @@ module vga_renderer(
                     14'd178:  ui_char = "t";
                     14'd179:  ui_char = "e";
                     14'd180:  ui_char = "r";
-                    // default case handles space here
                     14'd182:  ui_char = "(";
                     14'd183:  ui_char = "t";
                     14'd184:  ui_char = "o";
-                    // default case handles space here
                     14'd186:  ui_char = "r";
                     14'd187:  ui_char = "e";
                     14'd188:  ui_char = "t";
                     14'd189:  ui_char = "u";
                     14'd190:  ui_char = "r";
                     14'd191:  ui_char = "n";
-                    // default case handles space here
                     14'd193:  ui_char = "t";
                     14'd194:  ui_char = "o";
-                    // default case handles space here
                     14'd196:  ui_char = "t";
                     14'd197:  ui_char = "h";
                     14'd198:  ui_char = "e";
-                    // default case handles space here
                     14'd200:  ui_char = "m";
                     14'd201:  ui_char = "e";
                     14'd202:  ui_char = "n";
                     14'd203:  ui_char = "u";
-                    // default case handles space here
                     14'd205:  ui_char = "p";
                     14'd206:  ui_char = "r";
                     14'd207:  ui_char = "e";
                     14'd208:  ui_char = "s";
                     14'd209:  ui_char = "s";
-                    // default case handles space here
                     14'd211:  ui_char = "t";
                     14'd212:  ui_char = "h";
                     14'd213:  ui_char = "e";
-                    // default case handles space here
                     14'd215:  ui_char = "E";
                     14'd216:  ui_char = "s";
                     14'd217:  ui_char = "c";
-                    // default case handles space here
                     14'd219:  ui_char = "k";
                     14'd220:  ui_char = "e";
                     14'd221:  ui_char = "y";
@@ -467,14 +479,13 @@ module vga_renderer(
                     14'd223:  ui_char = ".";
                     14'd224:  ui_char = ".";
                     14'd225:  ui_char = ")";
-                    
+
                     14'd2433: ui_char = "1";
                     14'd2434: ui_char = ":";
                     14'd2436: ui_char = "E";
                     14'd2437: ui_char = "d";
                     14'd2438: ui_char = "i";
                     14'd2439: ui_char = "t";
-                    // default case handles space here
                     14'd2441: ui_char = "S";
                     14'd2442: ui_char = "o";
                     14'd2443: ui_char = "u";
@@ -492,21 +503,31 @@ module vga_renderer(
                     14'd2519: ui_char = "b";
                     14'd2520: ui_char = "l";
                     14'd2521: ui_char = "e";
-                    // default case handles space here
                     14'd2523: ui_char = "S";
                     14'd2524: ui_char = "o";
                     14'd2525: ui_char = "u";
                     14'd2526: ui_char = "r";
                     14'd2527: ui_char = "c";
                     14'd2528: ui_char = "e";
-                    
+
+                    14'd2593: ui_char = "3";
+                    14'd2594: ui_char = ":";
+                    14'd2596: ui_char = "R";
+                    14'd2597: ui_char = "u";
+                    14'd2598: ui_char = "n";
+                    14'd2600: ui_char = "S";
+                    14'd2601: ui_char = "o";
+                    14'd2602: ui_char = "u";
+                    14'd2603: ui_char = "r";
+                    14'd2604: ui_char = "c";
+                    14'd2605: ui_char = "e";
+
                     default:  ui_char = " ";
                 endcase
             end
 
             ASM: begin
                 if (asm_busy) begin
-                    // "Assembling" centered at Row 29, Cols 35..44 (neon green)
                     if (row == 7'd29) begin
                         case (col)
                             7'd33:   ui_char = "A";
@@ -522,12 +543,10 @@ module vga_renderer(
                             7'd43:   ui_char = ".";
                             7'd44:   ui_char = ".";
                             7'd45:   ui_char = ".";
-                            
                             default: ui_char = " ";
                         endcase
                     end
                 end else begin
-                    // "ASM OK " or "ERR ..." centered at Row 29, Cols 36..42
                     if (row == 7'd29) begin
                         case (col)
                             7'd36:   ui_char = (lat_err_lex || lat_err_syntax || lat_err_symbol) ? "E" : "A";
@@ -558,14 +577,12 @@ module vga_renderer(
                         7'd36:   ui_char = "D";
                         7'd37:   ui_char = "S";
                         7'd38:   ui_char = ":";
-                        // default case handles space here
                         7'd40:   ui_char = "0";
                         7'd41:   ui_char = "x";
                         7'd42:   ui_char = hex_to_ascii({3'b000, lat_word_count[12]});
                         7'd43:   ui_char = hex_to_ascii(lat_word_count[11:8]);
                         7'd44:   ui_char = hex_to_ascii(lat_word_count[7:4]);
                         7'd45:   ui_char = hex_to_ascii(lat_word_count[3:0]);
-                        
                         default: ui_char = " ";
                     endcase
                 end else if (row >= 7'd23 && hd_base_addr < lat_word_count && hd_base_addr < 13'd128) begin
@@ -592,6 +609,92 @@ module vga_renderer(
                     end else begin
                         ui_char = " ";
                     end
+                end else begin
+                    ui_char = " ";
+                end
+            end
+
+            CPU: begin
+                if (row == 7'd0) begin
+                    // Header row (cols 0..79)
+                    case (col)
+                        7'd1:  ui_char = "P"; 7'd2:  ui_char = "C";
+                        7'd6:  ui_char = "$"; 7'd7:  ui_char = "0";
+                        7'd11: ui_char = "$"; 7'd12: ui_char = "1";
+                        7'd16: ui_char = "$"; 7'd17: ui_char = "2";
+                        7'd21: ui_char = "$"; 7'd22: ui_char = "3";
+                        7'd26: ui_char = "$"; 7'd27: ui_char = "4";
+                        7'd31: ui_char = "$"; 7'd32: ui_char = "5";
+                        7'd36: ui_char = "$"; 7'd37: ui_char = "6";
+                        7'd41: ui_char = "$"; 7'd42: ui_char = "7";
+                        7'd45: ui_char = "F"; 7'd46: ui_char = "A";
+                        7'd49: ui_char = "M"; 7'd50: ui_char = "A";
+                        7'd53: ui_char = "M"; 7'd54: ui_char = "P";
+                        7'd57: ui_char = "M"; 7'd58: ui_char = "R";
+                        7'd61: ui_char = "M"; 7'd62: ui_char = "T";
+                        7'd65: ui_char = "M"; 7'd66: ui_char = "D";
+                        7'd69: ui_char = "W"; 7'd70: ui_char = "R";
+                        7'd73: ui_char = "W"; 7'd74: ui_char = "D";
+                        default: ui_char = " ";
+                    endcase
+                end else if ((row - 7'd1) < trace_count && row <= 7'd59) begin
+                    case (col)
+                        // PC (cols 0..3)
+                        7'd0:  ui_char = hex_to_ascii(tr_pc[15:12]);
+                        7'd1:  ui_char = hex_to_ascii(tr_pc[11:8]);
+                        7'd2:  ui_char = hex_to_ascii(tr_pc[7:4]);
+                        7'd3:  ui_char = hex_to_ascii(tr_pc[3:0]);
+                        // $0 (cols 5..8)
+                        7'd5:  ui_char = hex_to_ascii(tr_r0[15:12]);
+                        7'd6:  ui_char = hex_to_ascii(tr_r0[11:8]);
+                        7'd7:  ui_char = hex_to_ascii(tr_r0[7:4]);
+                        7'd8:  ui_char = hex_to_ascii(tr_r0[3:0]);
+                        // $1 (cols 10..13)
+                        7'd10: ui_char = hex_to_ascii(tr_r1[15:12]);
+                        7'd11: ui_char = hex_to_ascii(tr_r1[11:8]);
+                        7'd12: ui_char = hex_to_ascii(tr_r1[7:4]);
+                        7'd13: ui_char = hex_to_ascii(tr_r1[3:0]);
+                        // $2 (cols 15..18)
+                        7'd15: ui_char = hex_to_ascii(tr_r2[15:12]);
+                        7'd16: ui_char = hex_to_ascii(tr_r2[11:8]);
+                        7'd17: ui_char = hex_to_ascii(tr_r2[7:4]);
+                        7'd18: ui_char = hex_to_ascii(tr_r2[3:0]);
+                        // $3 (cols 20..23)
+                        7'd20: ui_char = hex_to_ascii(tr_r3[15:12]);
+                        7'd21: ui_char = hex_to_ascii(tr_r3[11:8]);
+                        7'd22: ui_char = hex_to_ascii(tr_r3[7:4]);
+                        7'd23: ui_char = hex_to_ascii(tr_r3[3:0]);
+                        // $4 (cols 25..28)
+                        7'd25: ui_char = hex_to_ascii(tr_r4[15:12]);
+                        7'd26: ui_char = hex_to_ascii(tr_r4[11:8]);
+                        7'd27: ui_char = hex_to_ascii(tr_r4[7:4]);
+                        7'd28: ui_char = hex_to_ascii(tr_r4[3:0]);
+                        // $5 (cols 30..33)
+                        7'd30: ui_char = hex_to_ascii(tr_r5[15:12]);
+                        7'd31: ui_char = hex_to_ascii(tr_r5[11:8]);
+                        7'd32: ui_char = hex_to_ascii(tr_r5[7:4]);
+                        7'd33: ui_char = hex_to_ascii(tr_r5[3:0]);
+                        // $6 (cols 35..38)
+                        7'd35: ui_char = hex_to_ascii(tr_r6[15:12]);
+                        7'd36: ui_char = hex_to_ascii(tr_r6[11:8]);
+                        7'd37: ui_char = hex_to_ascii(tr_r6[7:4]);
+                        7'd38: ui_char = hex_to_ascii(tr_r6[3:0]);
+                        // $7 (cols 40..43)
+                        7'd40: ui_char = hex_to_ascii(tr_r7[15:12]);
+                        7'd41: ui_char = hex_to_ascii(tr_r7[11:8]);
+                        7'd42: ui_char = hex_to_ascii(tr_r7[7:4]);
+                        7'd43: ui_char = hex_to_ascii(tr_r7[3:0]);
+                        // Control signals
+                        7'd46: ui_char = hex_to_ascii({1'b0, tr_fa});
+                        7'd50: ui_char = hex_to_ascii({3'b000, tr_ma});
+                        7'd54: ui_char = hex_to_ascii({2'b00, tr_mp});
+                        7'd58: ui_char = hex_to_ascii({3'b000, tr_mr});
+                        7'd62: ui_char = hex_to_ascii({2'b00, tr_mt});
+                        7'd66: ui_char = hex_to_ascii({2'b00, tr_md});
+                        7'd70: ui_char = hex_to_ascii({3'b000, tr_wr});
+                        7'd74: ui_char = hex_to_ascii({3'b000, tr_wd});
+                        default: ui_char = " ";
+                    endcase
                 end else begin
                     ui_char = " ";
                 end
