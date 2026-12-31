@@ -119,20 +119,22 @@ All I/O pins are constrained to `LVCMOS33` in `e20.xdc`:
 
 ## Build & Flash Instructions
 
-1. Open the project in **Vivado** and confirm the target device is set to **`xc7a35tcpg236-1`** (Basys 3).
+1. Read and run [`e20-computer.tcl`](https://github.com/Pitfalls-100/e20-computer/blob/main/e20-computer.tcl) first
 
-2. Ensure `e20.xdc` is enabled for Synthesis and Implementation.
+2. Open the project in **Vivado** and confirm the target device is set to **`xc7a35tcpg236-1`** (Basys 3).
 
-3. Click **Generate Bitstream** to produce `e20-computer.runs/impl_1/e20.bit`.
+3. Ensure `e20.xdc` is enabled for Synthesis and Implementation.
 
-4. Generate the Quad SPI memory configuration file (`e20.mcs`) in the Vivado Tcl Console:
+4. Click **Generate Bitstream** to produce `e20-computer.runs/impl_1/e20.bit`.
+
+5. Generate the Quad SPI memory configuration file (`e20.mcs`) in the Vivado Tcl Console:
 
    ```
    write_cfgmem -format mcs -size 4 -interface SPIx4 -loadbit {up 0x00000000 ".../e20-computer/e20-computer.runs/impl_1/e20.bit"} -force -file ".../e20-computer/e20.mcs"
    
    ```
 
-5. To flash for power-cycle persistence:
+6. To flash for power-cycle persistence:
 
    * Set jumper **`JP1`** on the Basys 3 to **`QSPI`**.
 
