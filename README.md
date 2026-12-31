@@ -79,7 +79,7 @@ Upon power-on, the system cycles through the **Bootup Frame** and automatically 
 
 ## E20 ISA & Grammar
 
-The assembler is built around a formal, reduced, $\varepsilon$-free, cycle-free LL(1) context-free grammar $G = (N, T, S, P)$ (see [`E20 Grammar.txt`](https://github.com/Pitfalls-100/e20-computer/blob/main/e20-docs/E20%20Grammar.txt)):
+The assembler is built around a informal, reduced, $\varepsilon$-free, cycle-free LL(1) context-free grammar $G = (N, T, S, P)$ (see [`E20 Grammar.txt`](https://github.com/Pitfalls-100/e20-computer/blob/main/e20-docs/E20%20Grammar.txt)):
 
 * **R-Type**: `add`, `sub`, `or`, `and`, `slt`
 
