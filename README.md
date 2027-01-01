@@ -44,7 +44,9 @@ A standalone, bare-metal **16-bit E20 computer system** implemented in Verilog o
 
 ## System Architecture
 
-> **\[PLACEHOLDER\]** — *Phase 1 (Display) and Phase 2 (Compute) high-level block diagrams will be added here.*
+[![Click to read module descriptions](https://github.com/Pitfalls-100/e20-computer/blob/main/e20-design/E20%20Phase%201%20Datapath%20Diagram.png)](https://github.com/Pitfalls-100/e20-computer/blob/main/e20-design/E20%20Phase%201%20Datapath%20Component%20Descriptions.txt)
+
+> **\[PLACEHOLDER\]** — *Phase 2 (Compute) high-level block diagram will be added here.*
 
 ### Key Submodules (`e20.v`)
 
