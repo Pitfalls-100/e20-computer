@@ -9,9 +9,10 @@
 // Project Name: e20-computer
 // Target Devices: Basys3
 // Tool Versions: Vivado 2026.1
-// Description: A finite state machine that will control the E20's VGA display
-//              "datapath" with 7 frames: bootup, start, menu, source, asm,
-//              hex, and cpu
+// Description: A finite state machine that function as a multi-module
+//              interfacing controller for the source character buffer
+//              (essentially it controls all of the relevant data for
+//              the synchronous dynamic frames: ASM, HEX, and CPU)
 // 
 // Dependencies: 
 // 
@@ -100,6 +101,15 @@ module display_fsm #(
 
     reg asm_finished;
 
+    // EOT (8'h04) auto-save tracking
+    reg [BUFR_BIT_WIDTH - 1:0] max_written_addr;
+    reg [BUFR_BIT_WIDTH - 1:0] eot_addr;
+    reg                        has_written;
+    reg                        eot_valid;
+
+    // Current cursor linear address in char_bufr
+    wire [BUFR_BIT_WIDTH - 1:0] cur_addr = (cursor_row * CHARS_NUM) + cursor_col;
+
     // 3.0-second bootup timer at 25 MHz (75,000,000 cycles)
     localparam BOOT_DURATION = 27'd75_000_000;
     reg [26:0] boot_timer;
@@ -130,20 +140,20 @@ module display_fsm #(
             end
 
             START: begin
-                if (key_is_valid && scancode == 8'h5a) // Enter
+                if (key_is_valid && scancode == 8'h5A) /* Enter key */
                     next_state = MENU;
                 else
                     next_state = START;
             end
 
             MENU: begin
-                if (key_is_valid && scancode == 8'h16)      // 1
+                if (key_is_valid && scancode == 8'h16)      /* 1 key */
                     next_state = SOURCE;
-                else if (key_is_valid && scancode == 8'h1E) // 2
+                else if (key_is_valid && scancode == 8'h1E) /* 2 key */
                     next_state = ASM;
-                else if (key_is_valid && scancode == 8'h26) // 3
+                else if (key_is_valid && scancode == 8'h26) /* 3 key */
                     next_state = CPU;
-                else if (key_is_valid && scancode == 8'h76) // Esc
+                else if (key_is_valid && scancode == 8'h76) /* Esc key */
                     next_state = START;
                 else
                     next_state = MENU;
@@ -151,10 +161,10 @@ module display_fsm #(
 
             ASM: begin
                 if (!asm_busy && asm_finished) begin
-                    if (key_is_valid && scancode == 8'h76) // Esc
+                    if (key_is_valid && scancode == 8'h76) /* Esc key */
                         next_state = MENU;
-                    else if (key_is_valid && scancode == 8'h5a &&
-                             !(lat_err_lex || lat_err_syntax || lat_err_symbol)) // Enter
+                    else if (key_is_valid && scancode == 8'h5A /* Enter key */ &&
+                             !(lat_err_lex || lat_err_syntax || lat_err_symbol))
                         next_state = HEXDUMP;
                     else
                         next_state = ASM;
@@ -164,21 +174,21 @@ module display_fsm #(
             end
 
             HEXDUMP: begin
-                if (key_is_valid && scancode == 8'h76) // Esc
+                if (key_is_valid && scancode == 8'h76) /* Esc key */
                     next_state = MENU;
                 else
                     next_state = HEXDUMP;
             end
 
             CPU: begin
-                if (key_is_valid && scancode == 8'h76) // Esc
+                if (key_is_valid && scancode == 8'h76) /* Esc key */
                     next_state = MENU;
                 else
                     next_state = CPU;
             end
 
             SOURCE: begin
-                if (key_is_valid && scancode == 8'h76) // Esc
+                if (key_is_valid && scancode == 8'h76) /* Esc key */
                     next_state = MENU;
                 else
                     next_state = SOURCE;
@@ -203,16 +213,46 @@ module display_fsm #(
         cpu_start <= 1'b0;
 
         if (reset) begin
-            cursor_row     <= 0;
-            cursor_col     <= 0;
-            asm_finished   <= 1'b0;
-            lat_err_lex    <= 1'b0;
-            lat_err_syntax <= 1'b0;
-            lat_err_symbol <= 1'b0;
-            lat_word_count <= 13'd0;
-            trace_count    <= 7'd0;
+            cursor_row       <= 0;
+            cursor_col       <= 0;
+            asm_finished     <= 1'b0;
+            lat_err_lex      <= 1'b0;
+            lat_err_syntax   <= 1'b0;
+            lat_err_symbol   <= 1'b0;
+            lat_word_count   <= 13'd0;
+            trace_count      <= 7'd0;
+            max_written_addr <= {BUFR_BIT_WIDTH{1'b0}};
+            eot_addr         <= {BUFR_BIT_WIDTH{1'b0}};
+            has_written      <= 1'b0;
+            eot_valid        <= 1'b0;
         end else if (next_state != state) begin
-            if (next_state == ASM) begin
+            if (state == SOURCE && next_state == MENU) begin
+                // Auto-insert EOT (8'h04) just past the highest written byte
+                if (has_written) begin
+                    if (max_written_addr + 1'b1 < BUFR_SIZE) begin
+                        write_en         <= 1'b1;
+                        write_addr       <= max_written_addr + 1'b1;
+                        ASCII_code_write <= 8'h04;
+                        eot_addr         <= max_written_addr + 1'b1;
+                        eot_valid        <= 1'b1;
+                    end
+                end else begin
+                    // Empty buffer: place EOT at address 0
+                    write_en         <= 1'b1;
+                    write_addr       <= {BUFR_BIT_WIDTH{1'b0}};
+                    ASCII_code_write <= 8'h04;
+                    eot_addr         <= {BUFR_BIT_WIDTH{1'b0}};
+                    eot_valid        <= 1'b1;
+                end
+            end else if (state == MENU && next_state == SOURCE) begin
+                // Clear previous EOT marker before returning to the editor
+                if (eot_valid) begin
+                    write_en         <= 1'b1;
+                    write_addr       <= eot_addr;
+                    ASCII_code_write <= " ";
+                    eot_valid        <= 1'b0;
+                end
+            end else if (next_state == ASM) begin
                 asm_finished   <= 1'b0;
                 lat_err_lex    <= 1'b0;
                 lat_err_syntax <= 1'b0;
@@ -290,7 +330,12 @@ module display_fsm #(
                 end else begin
                     write_en         <= 1'b1;
                     ASCII_code_write <= ASCII_char;
-                    write_addr       <= (cursor_row * CHARS_NUM) + cursor_col;
+                    write_addr       <= cur_addr;
+
+                    if (!has_written || cur_addr > max_written_addr) begin
+                        max_written_addr <= cur_addr;
+                        has_written      <= 1'b1;
+                    end
 
                     if (cursor_col < CHARS_NUM - 1) begin
                         cursor_col <= cursor_col + 1;
