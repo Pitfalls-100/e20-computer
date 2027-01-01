@@ -6,22 +6,21 @@ otherwise stated, the background color of a frame will always be black
 and the foreground color (text color) will be neon-green.
 
 Start Frame: This frame will contain one section of text that reads
-             "Welcome to\nthe E20 Computer!" that will be positioned at the
+             "Welcome to the E20 Computer!" that will be positioned at the
              vertical and horizontal center of the display
 
 Menu Frame: This frame will contain two sections of text that read
             "Hello user, the sole purpose of this computer is to encode and run
             valid E20 assembly instruction code, use the numerical keys listed
             below to navigate the computer (to return to the menu press the Esc
-            key..." and "1: Edit source\n2: Assemble source\n3: View
-            architectural state". These sections will be positioned at the top
-            of the display and near the bottom of the display respectively
-            (both will be near the horizontal center of the display)
+            key..." and "1: Edit source\n2: Assemble source\n3: Run Source".
+            These sections will be positioned at the of the display and near
+            the bottom of the display (both will be near the horizontal center
+            of the display)
 
 Source Frame: This frame functions as the "viewport" for the modifiable source
               program (think "source.s"). The viewport will show 60 consecutive
-              source lines (when starting a new "source block"-- 60 lines 
-              --the frame will position the new line at the top of the display)
+              source lines and will have a "page buffer" of 120 lines in total.
 
 Assembler Frame: This frame will simply contain a transition between to
                  different texts that read "Assembling source...", "Error!",
@@ -31,12 +30,33 @@ Assembler Frame: This frame will simply contain a transition between to
                  been successfully encoded. *On a special note, this frame
                  will be the only one to contain new foreground colors,
                  specifically "Assembling source..." will be rendered as the
-                 standard neon-green, "Error!" will be rendered as red text,
-                 and "Done!" will be white used throughout the rest of the
-                 computer
+                 standard neon-green used throughout the rest of the
+                 computer, the error types will be rendered as red
+                 text. There are three different types: "ERR LEX", "ERR SYN",
+                 "ERR LBL". "ERR LEX" indicates an error occurred in the
+                 streaming lexer (the source program could not be tokenized).
+                 "ERR SYN" indicates an error occured in the LL(1) parser
+                 (the source program was successfully tokenized but a
+                 least one instruction violated the production-- syntactic --
+                 rules of the E20 grammar). "ERR LBL" indicates an error
+                 occurred during Symbol Resolution in Pass 1 (the source
+                 program was successfully tokenized and followed the E20
+                 grammar but declared an undefined symbol and attempted to
+                 use it). "ASM OK!" will be white text that indicates the
+                 source program was successfully encoded into machine code
+                 in Pass 2.
 
-CPU Datapath Frame: This frame will contain three sections of text that read
-                    "Rx: 0 -> 0x0000 | 1 -> 0x???? | ... | 7 -> 0x????",
-                    "PC -> 0x????", and "Mem Dump...\n 0x???? 0x???? ..."
-                    the text will be positioned near the top of the display
-                    (and near the horizontal center) and separated by one '\n'
+Hexdump Frame: This frame will contain the "word" count of the assembled
+               program (a "word" in this context is a 2-byte value loaded
+               to the E20's RAM as 1 machine code instruction of the
+               encoded source program) followed by a hexdump of the
+               program in RAM (this will be horizontally and vertically
+               centered relative to its maximum output of 120 "words"). 
+
+CPU Datapath Frame: This frame will contain a header that reads: "PC $0 ... $7
+                    FA ... WD" (where FA is a shorthand for funcALU and WD is
+                    shorthand for wDMEM) the text will be positioned near at
+                    top of the display (left of its horizontal center)
+                    followed by the hex values for the PC and GPR elements
+                    in the CPU and decimal values for the datapath control
+                    signals.
